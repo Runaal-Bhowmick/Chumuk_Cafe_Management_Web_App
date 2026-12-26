@@ -11,6 +11,7 @@ import {
   Menu,
   ReceiptText,
   Settings,
+  Star,
   UtensilsCrossed,
   X,
 } from "lucide-react";
@@ -37,9 +38,15 @@ const NAV_LINKS = [
     icon: UtensilsCrossed,
   },
   {
+    href: "/favourites",
+    label: "Favourites",
+    subtitle: "Regular customers & WhatsApp",
+    icon: Star,
+  },
+  {
     href: "/history",
     label: "Order History",
-    subtitle: "Past completed bills & sync status",
+    subtitle: "Current month bills (Workbook 1)",
     icon: History,
   },
   {

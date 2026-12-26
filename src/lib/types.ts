@@ -15,6 +15,16 @@ export interface MenuItem {
   isFrequent: boolean;
   createdAt: string;
   updatedAt: string;
+  deleted?: boolean;
+}
+
+export interface FavouriteCustomer {
+  id: string;
+  name: string;
+  whatsappNumber: string;
+  createdAt: string;
+  updatedAt: string;
+  deleted?: boolean;
 }
 
 export interface OrderItem {
@@ -26,6 +36,7 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  businessDate: string;
   orderNumber: string;
   orderSequence: number;
   customerName: string;
@@ -39,6 +50,7 @@ export interface Order {
   status: OrderStatus;
   createdAt: string;
   completedAt?: string;
+  updatedAt: string;
   sheetSyncStatus: SheetSyncStatus;
   sheetSyncError?: string;
 }
@@ -51,7 +63,9 @@ export interface AppSettings {
   gstRate: number;
   defaultCountryCode: string;
   googleScriptUrl: string;
+  archiveSpreadsheetInput: string;
   nextOrderSequence: number;
+  configUpdatedAt: string;
 }
 
 export interface SheetLedgerRow {
@@ -67,4 +81,17 @@ export interface SheetLedgerRow {
   total: number;
   gstRate: number;
   items: Array<{ name: string; quantity: number; unitPrice: number }>;
+}
+
+export interface RemoteSyncState {
+  ok: boolean;
+  businessDate: string;
+  lastResetDate: string;
+  nextOrderSequence: number;
+  liveOrders: Order[];
+  menuItems: MenuItem[];
+  favouriteCustomers?: FavouriteCustomer[];
+  config?: Partial<AppSettings>;
+  archiveMessage?: string;
+  error?: string;
 }

@@ -6,12 +6,14 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Link2,
   RefreshCw,
   RotateCcw,
   Save,
   Smartphone,
   Upload,
 } from "lucide-react";
+import { withBasePath } from "@/lib/basePath";
 import { formatOrderNumber } from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
 import { useCafeStore } from "@/lib/store";
@@ -24,14 +26,18 @@ interface SettingsDraft {
   gstRate?: string;
   defaultCountryCode?: string;
   googleScriptUrl?: string;
+  archiveSpreadsheetInput?: string;
   nextOrderSequence?: string;
 }
 
 export default function SettingsPage() {
   const {
     settings,
+    liveSyncStatus,
+    syncNow,
     updateSettings,
     syncAllPendingToSheet,
+    archiveFinishedMonthsNow,
     canInstallPwa,
     isStandalone,
     promptInstallPwa,
@@ -49,6 +55,8 @@ export default function SettingsPage() {
   const defaultCountryCode =
     draft.defaultCountryCode ?? settings.defaultCountryCode;
   const googleScriptUrl = draft.googleScriptUrl ?? settings.googleScriptUrl;
+  const archiveSpreadsheetInput =
+    draft.archiveSpreadsheetInput ?? settings.archiveSpreadsheetInput;
   const nextOrderSequence =
     draft.nextOrderSequence ?? String(settings.nextOrderSequence);
 
@@ -59,6 +67,7 @@ export default function SettingsPage() {
     message: string;
   } | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [copiedSyncLink, setCopiedSyncLink] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
 
   const handleSave = (e: React.FormEvent) => {
@@ -74,6 +83,7 @@ export default function SettingsPage() {
       gstRate: parsedGst,
       defaultCountryCode: defaultCountryCode.replace(/\D/g, "") || "91",
       googleScriptUrl: googleScriptUrl.trim(),
+      archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
       nextOrderSequence: parsedSeq,
     });
     setDraft({});
@@ -85,8 +95,41 @@ export default function SettingsPage() {
     setTestingSheet(true);
     setSheetStatus(null);
     try {
-      const res = await testSheetConnection(googleScriptUrl);
+      const res = await testSheetConnection(
+        googleScriptUrl,
+        archiveSpreadsheetInput
+      );
       setSheetStatus(res);
+    } finally {
+      setTestingSheet(false);
+    }
+  };
+
+  const handleArchiveMonths = async () => {
+    setTestingSheet(true);
+    setSheetStatus(null);
+    try {
+      const res = await archiveFinishedMonthsNow();
+      if (!res.ok) {
+        setSheetStatus({
+          ok: false,
+          message: res.error || "Failed to archive past months.",
+        });
+      } else if (res.skippedNoWorkbook2) {
+        setSheetStatus({
+          ok: false,
+          message:
+            "Save your Workbook 2 (Archive Sheet) URL or ID first before archiving.",
+        });
+      } else {
+        setSheetStatus({
+          ok: true,
+          message:
+            res.archivedCount > 0
+              ? `Archived ${res.archivedCount} past-month order(s) to Workbook 2 and cleared them from Workbook 1.`
+              : "No past-month orders pending in Workbook 1 SalesLedger.",
+        });
+      }
     } finally {
       setTestingSheet(false);
     }
@@ -111,6 +154,17 @@ export default function SettingsPage() {
     await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
     setCopiedScript(true);
     setTimeout(() => setCopiedScript(false), 2500);
+  };
+
+  const handleCopySyncLink = async () => {
+    const cleanUrl = googleScriptUrl.trim();
+    if (!cleanUrl || typeof window === "undefined") return;
+    const target = `${window.location.origin}${withBasePath("/")}?sheet=${encodeURIComponent(
+      cleanUrl
+    )}`;
+    await navigator.clipboard.writeText(target);
+    setCopiedSyncLink(true);
+    setTimeout(() => setCopiedSyncLink(false), 2500);
   };
 
   const handleExport = () => {
@@ -316,17 +370,30 @@ export default function SettingsPage() {
         <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
           <div>
             <h2 className="text-base font-extrabold text-[#590505]">
-              Google Sheets Backend Ledger (Phase 7 &amp; 8)
+              2-Workbook Google Sheets Sync &amp; Archive (Phase 7 &amp; 8)
             </h2>
             <p className="mt-1 text-xs text-[#6E4B43]">
-              Paste your deployed Google Apps Script Web App URL to automatically
-              log completed orders and pull sales analytics.
+              <strong>Workbook 1</strong> handles cross-device live sync, 12:00 AM
+              daily Orders &amp; Billing reset, Order History, and Daily/Weekly
+              Analytics. At month-end, finished months move automatically to{" "}
+              <strong>Workbook 2</strong> (monthly tabs like <code>Dec 2026</code>
+              ) for Monthly/Yearly Analytics and clear from Workbook 1.
             </p>
+            {settings.googleScriptUrl && (
+              <p className="mt-1.5 font-mono text-[11px] font-bold text-[#0B5C45]">
+                Sync Status:{" "}
+                {liveSyncStatus.state === "syncing"
+                  ? "Syncing..."
+                  : liveSyncStatus.lastSyncedAt
+                  ? `Live (${liveSyncStatus.lastSyncedAt})`
+                  : "Ready"}
+              </p>
+            )}
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-              Google Apps Script Web App URL
+              Workbook 1 — Google Apps Script Web App URL
             </label>
             <input
               type="url"
@@ -337,6 +404,27 @@ export default function SettingsPage() {
               placeholder="https://script.google.com/macros/s/.../exec"
               className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
             />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+              Workbook 2 — Archive Google Sheet URL or ID (Monthly/Yearly Analytics)
+            </label>
+            <input
+              type="text"
+              value={archiveSpreadsheetInput}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  archiveSpreadsheetInput: e.target.value,
+                }))
+              }
+              placeholder="https://docs.google.com/spreadsheets/d/.../edit or Sheet ID"
+              className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+            />
+            <p className="mt-1 text-[11px] text-[#6E4B43]">
+              Keep both Workbooks under the same Google account and approve permissions when deploying <code>Code.gs</code>.
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
@@ -355,10 +443,50 @@ export default function SettingsPage() {
             <button
               type="button"
               disabled={testingSheet || !googleScriptUrl.trim()}
+              onClick={() => void syncNow()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2] disabled:opacity-40"
+            >
+              <span>Sync Devices Now</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={testingSheet || !googleScriptUrl.trim()}
               onClick={handleSyncPending}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2] disabled:opacity-40"
             >
               <span>Sync Unsynced Orders</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={
+                testingSheet ||
+                !googleScriptUrl.trim() ||
+                !archiveSpreadsheetInput.trim()
+              }
+              onClick={handleArchiveMonths}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2] disabled:opacity-40"
+            >
+              <span>Archive Past Months Now</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!googleScriptUrl.trim()}
+              onClick={handleCopySyncLink}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4802A]/50 bg-[#FDECD7] px-3.5 py-2 text-xs font-bold text-[#590505] disabled:opacity-40"
+            >
+              {copiedSyncLink ? (
+                <Check className="h-3.5 w-3.5 text-[#0B5C45]" />
+              ) : (
+                <Link2 className="h-3.5 w-3.5 text-[#D4802A]" />
+              )}
+              <span>
+                {copiedSyncLink
+                  ? "Copied Device Sync Link"
+                  : "Copy Sync Link for Other Devices"}
+              </span>
             </button>
 
             <button

@@ -10,6 +10,7 @@ import {
   Search,
   ShoppingBag,
   Sparkles,
+  Star,
   Trash2,
   User,
   X,
@@ -20,7 +21,13 @@ import {
   normalizeWhatsAppNumber,
 } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
-import type { MenuItem, Order, OrderItem, PaymentMethod } from "@/lib/types";
+import type {
+  FavouriteCustomer,
+  MenuItem,
+  Order,
+  OrderItem,
+  PaymentMethod,
+} from "@/lib/types";
 import { PaymentMethodCheckboxes } from "./PaymentMethodCheckboxes";
 
 interface OrderBuilderProps {
@@ -40,8 +47,13 @@ export function OrderBuilder({
   onOrderCreated,
   compactHeader = false,
 }: OrderBuilderProps) {
-  const { menuItems, settings, nextOrderNumber, createPendingOrder } =
-    useCafeStore();
+  const {
+    menuItems,
+    favourites,
+    settings,
+    nextOrderNumber,
+    createPendingOrder,
+  } = useCafeStore();
 
   const [internalQuery, setInternalQuery] = useState("");
   const query =
@@ -135,6 +147,41 @@ export function OrderBuilder({
       delete copy[menuItemId];
       return copy;
     });
+  };
+
+  const matchedFavourite = useMemo(() => {
+    const cleanName = customerName.trim().toLowerCase();
+    const cleanPhone = whatsappNumber.trim();
+    if (!cleanName || !cleanPhone) return null;
+    return (
+      favourites.find(
+        (f) =>
+          f.name.trim().toLowerCase() === cleanName &&
+          f.whatsappNumber.trim() === cleanPhone
+      ) || null
+    );
+  }, [customerName, favourites, whatsappNumber]);
+
+  const suggestedFavourites = useMemo(() => {
+    if (favourites.length === 0 || matchedFavourite) return [];
+    const nameQ = customerName.trim().toLowerCase();
+    const phoneQ = whatsappNumber.replace(/\D/g, "");
+    if (!nameQ && !phoneQ) return favourites.slice(0, 8);
+    return favourites
+      .filter((fav) => {
+        const favName = fav.name.toLowerCase();
+        const favPhone = fav.whatsappNumber.replace(/\D/g, "");
+        const nameMatch = nameQ ? favName.includes(nameQ) : false;
+        const phoneMatch = phoneQ ? favPhone.includes(phoneQ) : false;
+        return nameMatch || phoneMatch;
+      })
+      .slice(0, 8);
+  }, [customerName, favourites, matchedFavourite, whatsappNumber]);
+
+  const applyFavouriteCustomer = (fav: FavouriteCustomer) => {
+    setCustomerName(fav.name);
+    setWhatsappNumber(fav.whatsappNumber);
+    setFormError("");
   };
 
   const handleSubmitOrder = (e: React.FormEvent) => {
@@ -482,10 +529,62 @@ export function OrderBuilder({
 
             {/* Customer Identification */}
             <div className="space-y-3">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#6E4B43] font-mono">
-                <User className="h-3.5 w-3.5 text-[#D4802A]" />
-                <span>Customer Identification</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#6E4B43] font-mono">
+                  <User className="h-3.5 w-3.5 text-[#D4802A]" />
+                  <span>Customer Identification</span>
+                </div>
+                <Link
+                  href="/favourites"
+                  className="font-mono text-[11px] font-bold text-[#590505] underline decoration-[#D4802A] underline-offset-4"
+                >
+                  Favourites ({favourites.length})
+                </Link>
               </div>
+
+              {matchedFavourite ? (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#D4802A]/50 bg-[#FDECD7]/70 px-3 py-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#590505]">
+                    <Star className="h-3.5 w-3.5 fill-[#D4802A] text-[#D4802A]" />
+                    <span>Regular: {matchedFavourite.name}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerName("");
+                      setWhatsappNumber("");
+                    }}
+                    className="font-bold text-[#6E4B43] hover:text-[#590505]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              ) : (
+                suggestedFavourites.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#6E4B43]">
+                      Favourite Suggestions (Tap to Fill)
+                    </p>
+                    <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+                      {suggestedFavourites.map((fav) => (
+                        <button
+                          key={fav.id}
+                          type="button"
+                          onClick={() => applyFavouriteCustomer(fav)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#D4802A]/50 bg-[#FDECD7]/70 px-3 py-1 text-xs font-bold text-[#590505] transition-colors hover:border-[#590505] hover:bg-[#FDECD7]"
+                        >
+                          <Star className="h-3 w-3 fill-[#D4802A] text-[#D4802A]" />
+                          <span>{fav.name}</span>
+                          <span className="font-mono text-[10px] text-[#6E4B43]">
+                            {fav.whatsappNumber}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              )}
+
               <div>
                 <label
                   htmlFor="order-customer-name"

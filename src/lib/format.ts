@@ -4,7 +4,31 @@ export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-export function formatCurrency(amount: number, symbol = "₹", alwaysShowDecimals = false): string {
+export function getLocalDateKey(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function msUntilNextMidnight(from: Date = new Date()): number {
+  const next = new Date(
+    from.getFullYear(),
+    from.getMonth(),
+    from.getDate() + 1,
+    0,
+    0,
+    0,
+    500
+  );
+  return Math.max(1000, next.getTime() - from.getTime());
+}
+
+export function formatCurrency(
+  amount: number,
+  symbol = "₹",
+  alwaysShowDecimals = false
+): string {
   const safe = Number.isFinite(amount) ? roundMoney(amount) : 0;
   const hasFraction = Math.abs(safe - Math.round(safe)) > 0.001;
   const formatted = new Intl.NumberFormat("en-IN", {
@@ -29,7 +53,10 @@ export function calculateOrderTotals(items: OrderItem[], gstRate: number) {
   return { subtotal, gstRate: safeRate, gstAmount, total };
 }
 
-export function normalizeWhatsAppNumber(raw: string, defaultCountryCode = "91"): string {
+export function normalizeWhatsAppNumber(
+  raw: string,
+  defaultCountryCode = "91"
+): string {
   const digits = raw.replace(/\D/g, "");
   if (!digits) return "";
   const cleanCode = defaultCountryCode.replace(/\D/g, "") || "91";
@@ -56,7 +83,10 @@ export function formatDisplayDateTime(isoString?: string): string {
   });
 }
 
-export function isSameLocalDay(isoString: string | undefined, referenceDate: Date): boolean {
+export function isSameLocalDay(
+  isoString: string | undefined,
+  referenceDate: Date
+): boolean {
   if (!isoString) return false;
   const d = new Date(isoString);
   if (Number.isNaN(d.getTime())) return false;
@@ -67,7 +97,10 @@ export function isSameLocalDay(isoString: string | undefined, referenceDate: Dat
   );
 }
 
-export function buildWhatsAppInvoiceMessage(order: Order, settings: AppSettings): string {
+export function buildWhatsAppInvoiceMessage(
+  order: Order,
+  settings: AppSettings
+): string {
   const sym = settings.currencySymbol || "₹";
   const lines: string[] = [
     `*${settings.cafeName || "Chumuk Cafe"}*`,
@@ -90,7 +123,9 @@ export function buildWhatsAppInvoiceMessage(order: Order, settings: AppSettings)
 
   lines.push(`----------------------------`);
   lines.push(`Subtotal: ${formatCurrency(order.subtotal, sym, true)}`);
-  lines.push(`GST (${order.gstRate}%): ${formatCurrency(order.gstAmount, sym, true)}`);
+  lines.push(
+    `GST (${order.gstRate}%): ${formatCurrency(order.gstAmount, sym, true)}`
+  );
   lines.push(`*Grand Total: ${formatCurrency(order.total, sym, true)}*`);
   lines.push(`----------------------------`);
   lines.push(`Thank you for visiting ${settings.cafeName || "Chumuk Cafe"}!`);

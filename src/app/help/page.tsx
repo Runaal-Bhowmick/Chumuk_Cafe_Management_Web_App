@@ -32,9 +32,9 @@ const WORKFLOW_STEPS = [
       "Tap Complete Payment to view subtotal, GST, and total. Send the pre-filled itemized message in WhatsApp manually, then tap Mark as Paid to move the card to Completed Payment.",
   },
   {
-    phase: "Phase 7 & 8 — Google Sheets Ledger & Analytics",
+    phase: "Phase 7 & 8 — 2-Workbook Sync, Resets & Analytics",
     detail:
-      "Completed orders automatically sync to your connected Google Sheet and power Daily, Weekly, Monthly, and Yearly revenue views in Analytics.",
+      "Workbook 1 syncs devices, clears Orders & Billing at 12:00 AM daily, and keeps the current month for Order History plus Daily/Weekly Analytics. At month-end, finished months archive automatically into monthly tabs (e.g. Dec 2026) in Workbook 2 for Monthly/Yearly Analytics and wipe from Workbook 1.",
   },
 ];
 
@@ -108,29 +108,26 @@ export default function HelpPage() {
 
         <ol className="list-decimal space-y-2 pl-5 text-xs leading-relaxed text-[#2D0A0A]">
           <li>
-            Create or open a Google Sheet, then click{" "}
-            <strong>Extensions &rarr; Apps Script</strong>.
+            Create two Google Sheets in the same Google account: <strong>Workbook 1</strong> (Live Sync &amp; Current Month) and <strong>Workbook 2</strong> (Monthly Archive).
           </li>
           <li>
-            Replace any starter code in <code>Code.gs</code> with the script
-            copied above and click <strong>Save</strong>.
+            In <strong>Workbook 1</strong>, open <strong>Extensions &rarr; Apps Script</strong>, replace <code>Code.gs</code> with the script copied above, and click <strong>Save</strong>.
           </li>
           <li>
-            Click <strong>Deploy &rarr; New deployment</strong>, choose{" "}
+            Click <strong>Deploy &rarr; New deployment</strong> (or <strong>Manage deployments &rarr; Edit &rarr; New version</strong>), choose{" "}
             <strong>Web app</strong>, set <em>Execute as</em> to{" "}
             <strong>Me</strong>, and set <em>Who has access</em> to{" "}
-            <strong>Anyone</strong>.
+            <strong>Anyone</strong>. Approve permissions when prompted.
           </li>
           <li>
-            Authorize permissions, copy the generated <code>/exec</code> URL,
-            and paste it in{" "}
+            Copy Workbook 1&apos;s generated <code>/exec</code> URL and Workbook 2&apos;s Google Sheet URL/ID into{" "}
             <Link
               href="/settings"
               className="font-bold text-[#590505] underline decoration-[#D4802A] underline-offset-4"
             >
               Settings
             </Link>
-            .
+            , then click <strong>Save Settings</strong>.
           </li>
         </ol>
 

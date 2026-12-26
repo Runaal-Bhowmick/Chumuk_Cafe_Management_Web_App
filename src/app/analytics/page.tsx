@@ -176,52 +176,92 @@ export default function AnalyticsPage() {
     hydrated,
     mountedAtMs,
     completedOrders,
+    archivedOrders,
     settings,
     fetchSheetLedger,
+    fetchArchiveLedger,
     todayRevenue,
   } = useCafeStore();
 
   const [period, setPeriod] = useState<AnalyticsPeriod>("daily");
-  const [sheetRows, setSheetRows] = useState<SheetLedgerRow[] | null>(null);
+  const [workbook1Rows, setWorkbook1Rows] = useState<SheetLedgerRow[] | null>(
+    null
+  );
+  const [workbook2Rows, setWorkbook2Rows] = useState<SheetLedgerRow[] | null>(
+    null
+  );
+  const [needsWorkbook2, setNeedsWorkbook2] = useState(false);
   const [loadingSheet, setLoadingSheet] = useState(false);
   const [sheetMessage, setSheetMessage] = useState("");
   const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
 
+  const isArchiveView = period === "monthly" || period === "yearly";
+
   const loadFromSheet = useCallback(async () => {
     if (!settings.googleScriptUrl.trim()) {
-      setSheetRows(null);
+      setWorkbook1Rows(null);
+      setWorkbook2Rows(null);
       setSheetMessage("");
       return;
     }
     setLoadingSheet(true);
     setSheetMessage("");
     try {
-      const res = await fetchSheetLedger();
-      if (res.ok) {
-        setSheetRows(res.rows);
+      const [wb1Res, wb2Res] = await Promise.all([
+        fetchSheetLedger(),
+        fetchArchiveLedger(),
+      ]);
+
+      if (wb1Res.ok) {
+        setWorkbook1Rows(wb1Res.rows);
+      }
+      if (wb2Res.ok) {
+        setWorkbook2Rows(wb2Res.rows);
+        setNeedsWorkbook2(Boolean(wb2Res.needsArchiveWorkbook));
+      }
+
+      if (wb1Res.ok || wb2Res.ok) {
         setLastSyncedAt(
           new Date().toLocaleTimeString("en-IN", {
             hour: "2-digit",
             minute: "2-digit",
           })
         );
-      } else {
-        setSheetMessage(res.error || "Using internal cache (Sheet unreachable).");
+      }
+      if (!wb1Res.ok && !isArchiveView) {
+        setSheetMessage(
+          wb1Res.error || "Using internal cache (Workbook 1 unreachable)."
+        );
+      } else if (!wb2Res.ok && isArchiveView) {
+        setSheetMessage(
+          wb2Res.error || "Could not reach Workbook 2 Archive."
+        );
       }
     } finally {
       setLoadingSheet(false);
     }
-  }, [fetchSheetLedger, settings.googleScriptUrl]);
+  }, [
+    fetchArchiveLedger,
+    fetchSheetLedger,
+    isArchiveView,
+    settings.googleScriptUrl,
+  ]);
 
   useEffect(() => {
     const url = settings.googleScriptUrl.trim();
     if (!url) return;
     let active = true;
-    fetchSheetLedger()
-      .then((res) => {
+    Promise.all([fetchSheetLedger(), fetchArchiveLedger()])
+      .then(([wb1Res, wb2Res]) => {
         if (!active) return;
-        if (res.ok) {
-          setSheetRows(res.rows);
+        if (wb1Res.ok) {
+          setWorkbook1Rows(wb1Res.rows);
+        }
+        if (wb2Res.ok) {
+          setWorkbook2Rows(wb2Res.rows);
+          setNeedsWorkbook2(Boolean(wb2Res.needsArchiveWorkbook));
+        }
+        if (wb1Res.ok || wb2Res.ok) {
           setSheetMessage("");
           setLastSyncedAt(
             new Date().toLocaleTimeString("en-IN", {
@@ -229,24 +269,42 @@ export default function AnalyticsPage() {
               minute: "2-digit",
             })
           );
-        } else {
-          setSheetMessage(
-            res.error || "Using internal cache (Sheet unreachable)."
-          );
         }
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [fetchSheetLedger, settings.googleScriptUrl]);
+  }, [fetchArchiveLedger, fetchSheetLedger, settings.googleScriptUrl]);
 
-  // Merge Google Sheet rows + local completed cache, deduplicated by orderNumber
+  // Daily/Weekly come strictly from Workbook 1 (+ current month cache);
+  // Monthly/Yearly come strictly from Workbook 2.
   const mergedTxns = useMemo<NormalizedTxn[]>(() => {
     const byOrder = new Map<string, NormalizedTxn>();
 
-    if (sheetRows) {
-      for (const row of sheetRows) {
+    if (isArchiveView) {
+      if (workbook2Rows) {
+        for (const row of workbook2Rows) {
+          const dt = new Date(row.timestamp);
+          if (Number.isNaN(dt.getTime())) continue;
+          const key = row.orderNumber || `${row.timestamp}-${row.total}`;
+          byOrder.set(key, {
+            orderNumber: row.orderNumber,
+            timestamp: dt,
+            paymentMethod: row.paymentMethod || "UPI",
+            subtotal: Number(row.subtotal) || 0,
+            gst: Number(row.gst) || 0,
+            total: Number(row.total) || 0,
+          });
+        }
+      }
+      return Array.from(byOrder.values()).sort(
+        (a, b) => b.timestamp.getTime() - a.timestamp.getTime()
+      );
+    }
+
+    if (workbook1Rows) {
+      for (const row of workbook1Rows) {
         const dt = new Date(row.timestamp);
         if (Number.isNaN(dt.getTime())) continue;
         const key = row.orderNumber || `${row.timestamp}-${row.total}`;
@@ -261,7 +319,7 @@ export default function AnalyticsPage() {
       }
     }
 
-    for (const o of completedOrders) {
+    for (const o of [...archivedOrders, ...completedOrders]) {
       const dt = new Date(o.completedAt || o.createdAt);
       if (Number.isNaN(dt.getTime())) continue;
       const key = o.orderNumber || o.id;
@@ -280,7 +338,13 @@ export default function AnalyticsPage() {
     return Array.from(byOrder.values()).sort(
       (a, b) => b.timestamp.getTime() - a.timestamp.getTime()
     );
-  }, [completedOrders, sheetRows]);
+  }, [
+    archivedOrders,
+    completedOrders,
+    isArchiveView,
+    workbook1Rows,
+    workbook2Rows,
+  ]);
 
   const buckets = useMemo(
     () => (hydrated ? buildBuckets(mergedTxns, period, mountedAtMs) : []),
@@ -340,11 +404,25 @@ export default function AnalyticsPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-1.5 font-mono text-[11px] font-bold text-[#590505]">
-            {sheetRows ? (
+            {isArchiveView ? (
+              workbook2Rows ? (
+                <>
+                  <Cloud className="h-3.5 w-3.5 text-[#10B981]" />
+                  <span>
+                    Workbook 2 Archive{lastSyncedAt ? ` (${lastSyncedAt})` : ""}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Database className="h-3.5 w-3.5 text-[#D4802A]" />
+                  <span>Workbook 2 (Not Connected)</span>
+                </>
+              )
+            ) : workbook1Rows ? (
               <>
                 <Cloud className="h-3.5 w-3.5 text-[#10B981]" />
                 <span>
-                  Google Sheet + Cache{lastSyncedAt ? ` (${lastSyncedAt})` : ""}
+                  Workbook 1 + Cache{lastSyncedAt ? ` (${lastSyncedAt})` : ""}
                 </span>
               </>
             ) : (
@@ -377,6 +455,26 @@ export default function AnalyticsPage() {
           )}
         </div>
       </div>
+
+      {isArchiveView && needsWorkbook2 && (
+        <p className="rounded-xl border border-[#D4802A]/50 bg-[#FDECD7] px-4 py-2.5 text-xs font-semibold text-[#590505]">
+          Add your <strong>Workbook 2 (Archive Sheet)</strong> URL or ID in{" "}
+          <Link href="/settings" className="underline font-bold">
+            Settings
+          </Link>{" "}
+          to view Monthly and Yearly archive analytics.
+        </p>
+      )}
+
+      {isArchiveView &&
+        !needsWorkbook2 &&
+        workbook2Rows &&
+        workbook2Rows.length === 0 && (
+          <p className="rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-4 py-2.5 text-xs font-medium text-[#6E4B43]">
+            Workbook 2 currently has 0 archived orders. Completed sales from the
+            current month move to Workbook 2 automatically when the month ends.
+          </p>
+        )}
 
       {sheetMessage && (
         <p className="rounded-xl border border-[#F59E0B]/40 bg-[#FDECD7] px-4 py-2.5 text-xs font-semibold text-[#92400E]">

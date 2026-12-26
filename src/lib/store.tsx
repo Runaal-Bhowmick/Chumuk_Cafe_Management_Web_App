@@ -6,17 +6,32 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import {
   calculateOrderTotals,
   formatOrderNumber,
+  getLocalDateKey,
   isSameLocalDay,
+  msUntilNextMidnight,
 } from "./format";
-import { fetchOrdersFromSheet, syncOrderToSheet } from "./sheets";
+import {
+  fetchArchiveOrdersFromWorkbook2,
+  fetchOrdersFromSheet,
+  fetchRemoteSyncState,
+  pushAllStateToSheet,
+  syncFavouritesToSheet,
+  syncMenuItemsToSheet,
+  syncOrderUpsertToSheet,
+  syncSettingsToSheet,
+  triggerArchiveFinishedMonths,
+  triggerRemoteMidnightReset,
+} from "./sheets";
 import type {
   AppSettings,
+  FavouriteCustomer,
   MenuItem,
   Order,
   OrderItem,
@@ -26,10 +41,15 @@ import type {
 
 const STORAGE_KEYS = {
   INITIALIZED: "chumuk_initialized_v1",
+  BUSINESS_DATE: "chumuk_business_date_v2",
   MENU: "chumuk_menu_v1",
+  FAVOURITES: "chumuk_favourites_v1",
   ORDERS: "chumuk_orders_v1",
+  ARCHIVED_ORDERS: "chumuk_archived_orders_v2",
   SETTINGS: "chumuk_settings_v1",
 } as const;
+
+const BROADCAST_CHANNEL_NAME = "chumuk_cafe_sync_v1";
 
 export const DEFAULT_SETTINGS: AppSettings = {
   cafeName: "Chumuk Cafe",
@@ -39,7 +59,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   gstRate: 0,
   defaultCountryCode: "91",
   googleScriptUrl: "",
+  archiveSpreadsheetInput: "",
   nextOrderSequence: 1,
+  configUpdatedAt: "",
 };
 
 const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
@@ -88,21 +110,38 @@ const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
 interface PersistedSnapshot {
   hydrated: boolean;
   mountedAtMs: number;
-  menuItems: MenuItem[];
+  businessDate: string;
+  allMenuItems: MenuItem[];
+  allFavourites: FavouriteCustomer[];
   orders: Order[];
+  archivedOrders: Order[];
   settings: AppSettings;
 }
 
 const SERVER_SNAPSHOT: PersistedSnapshot = {
   hydrated: false,
   mountedAtMs: 0,
-  menuItems: [],
+  businessDate: "",
+  allMenuItems: [],
+  allFavourites: [],
   orders: [],
+  archivedOrders: [],
   settings: DEFAULT_SETTINGS,
 };
 
 let clientSnapshot: PersistedSnapshot | null = null;
 const listeners = new Set<() => void>();
+let broadcastChannel: BroadcastChannel | null = null;
+
+function getBroadcastChannel(): BroadcastChannel | null {
+  if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+    return null;
+  }
+  if (!broadcastChannel) {
+    broadcastChannel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+  }
+  return broadcastChannel;
+}
 
 function readJsonStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
@@ -115,15 +154,84 @@ function readJsonStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function mergeArchivedOrders(
+  existingArchive: Order[],
+  newlyCompleted: Order[]
+): Order[] {
+  if (newlyCompleted.length === 0) return existingArchive;
+  const byId = new Map<string, Order>();
+  for (const o of existingArchive) {
+    byId.set(o.id, o);
+  }
+  for (const o of newlyCompleted) {
+    if (o.status === "completed") {
+      byId.set(o.id, o);
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) =>
+    (b.completedAt || b.createdAt).localeCompare(a.completedAt || a.createdAt)
+  );
+}
+
+function applyRolloverToSnapshot(
+  snap: PersistedSnapshot,
+  targetBusinessDate: string
+): { next: PersistedSnapshot; didRollover: boolean } {
+  if (!targetBusinessDate || snap.businessDate >= targetBusinessDate) {
+    return { next: snap, didRollover: false };
+  }
+
+  const prevCompleted = snap.orders.filter((o) => o.status === "completed");
+  const keptOrders = snap.orders.filter(
+    (o) => !o.businessDate || o.businessDate >= targetBusinessDate
+  );
+
+  // Merge today's completed orders into current-month cache
+  let archived = mergeArchivedOrders(snap.archivedOrders, prevCompleted);
+
+  // At month-end rollover, clear older months from local Order History cache once synced
+  const targetMonth = targetBusinessDate.slice(0, 7);
+  const prevMonth = snap.businessDate.slice(0, 7);
+  if (targetMonth > prevMonth) {
+    archived = archived.filter((o) => {
+      const orderMonth = (o.businessDate || (o.completedAt || o.createdAt).slice(0, 7)).slice(0, 7);
+      if (orderMonth >= targetMonth) return true;
+      // Retain unsynced orders until uploaded to Google Sheets
+      return o.sheetSyncStatus !== "synced";
+    });
+  }
+
+  return {
+    didRollover: true,
+    next: {
+      ...snap,
+      businessDate: targetBusinessDate,
+      orders: keptOrders,
+      archivedOrders: archived,
+    },
+  };
+}
+
 function loadClientSnapshot(): PersistedSnapshot {
   if (clientSnapshot) return clientSnapshot;
+  const todayKey = getLocalDateKey();
   const initialized = window.localStorage.getItem(STORAGE_KEYS.INITIALIZED);
   let loadedMenu = readJsonStorage<MenuItem[]>(STORAGE_KEYS.MENU, []);
-  const loadedOrders = readJsonStorage<Order[]>(STORAGE_KEYS.ORDERS, []);
+  const loadedFavourites = readJsonStorage<FavouriteCustomer[]>(
+    STORAGE_KEYS.FAVOURITES,
+    []
+  );
+  const loadedOrdersRaw = readJsonStorage<Order[]>(STORAGE_KEYS.ORDERS, []);
+  let loadedArchived = readJsonStorage<Order[]>(
+    STORAGE_KEYS.ARCHIVED_ORDERS,
+    []
+  );
   const loadedSettings: AppSettings = {
     ...DEFAULT_SETTINGS,
     ...readJsonStorage<Partial<AppSettings>>(STORAGE_KEYS.SETTINGS, {}),
   };
+  let storedBusinessDate =
+    window.localStorage.getItem(STORAGE_KEYS.BUSINESS_DATE) || todayKey;
 
   if (!initialized && loadedMenu.length === 0) {
     const now = new Date().toISOString();
@@ -138,22 +246,87 @@ function loadClientSnapshot(): PersistedSnapshot {
     window.localStorage.setItem(STORAGE_KEYS.INITIALIZED, "true");
   }
 
-  const maxExistingSeq = loadedOrders.reduce(
+  // Normalize missing businessDate / updatedAt on legacy orders
+  const normalizedOrders: Order[] = loadedOrdersRaw.map((o) => ({
+    ...o,
+    businessDate:
+      o.businessDate ||
+      (o.createdAt ? getLocalDateKey(new Date(o.createdAt)) : todayKey),
+    updatedAt: o.updatedAt || o.completedAt || o.createdAt || new Date().toISOString(),
+  }));
+
+  // Keep archivedOrders updated with all completed orders seen locally
+  loadedArchived = mergeArchivedOrders(
+    loadedArchived,
+    normalizedOrders.filter((o) => o.status === "completed")
+  );
+
+  let snap: PersistedSnapshot = {
+    hydrated: true,
+    mountedAtMs: Date.now(),
+    businessDate: storedBusinessDate,
+    allMenuItems: loadedMenu,
+    allFavourites: loadedFavourites,
+    orders: normalizedOrders,
+    archivedOrders: loadedArchived,
+    settings: loadedSettings,
+  };
+
+  // Automatic 12 AM rollover if opening the app on a new day
+  if (storedBusinessDate < todayKey) {
+    const rolled = applyRolloverToSnapshot(snap, todayKey);
+    snap = rolled.next;
+    storedBusinessDate = todayKey;
+    window.localStorage.setItem(STORAGE_KEYS.BUSINESS_DATE, todayKey);
+    window.localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(snap.orders));
+    window.localStorage.setItem(
+      STORAGE_KEYS.ARCHIVED_ORDERS,
+      JSON.stringify(snap.archivedOrders)
+    );
+  } else {
+    window.localStorage.setItem(STORAGE_KEYS.BUSINESS_DATE, storedBusinessDate);
+  }
+
+  const maxExistingSeq = [...snap.orders, ...snap.archivedOrders].reduce(
     (max, o) => Math.max(max, o.orderSequence || Number(o.orderNumber) || 0),
     0
   );
-  if (loadedSettings.nextOrderSequence <= maxExistingSeq) {
-    loadedSettings.nextOrderSequence = maxExistingSeq + 1;
+  if (snap.settings.nextOrderSequence <= maxExistingSeq) {
+    snap.settings.nextOrderSequence = maxExistingSeq + 1;
   }
 
-  clientSnapshot = {
-    hydrated: true,
-    mountedAtMs: Date.now(),
-    menuItems: loadedMenu,
-    orders: loadedOrders,
-    settings: loadedSettings,
-  };
+  clientSnapshot = snap;
   return clientSnapshot;
+}
+
+function persistSnapshot(next: PersistedSnapshot, broadcast = true) {
+  clientSnapshot = next;
+  window.localStorage.setItem(STORAGE_KEYS.BUSINESS_DATE, next.businessDate);
+  window.localStorage.setItem(
+    STORAGE_KEYS.MENU,
+    JSON.stringify(next.allMenuItems)
+  );
+  window.localStorage.setItem(
+    STORAGE_KEYS.FAVOURITES,
+    JSON.stringify(next.allFavourites)
+  );
+  window.localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(next.orders));
+  window.localStorage.setItem(
+    STORAGE_KEYS.ARCHIVED_ORDERS,
+    JSON.stringify(next.archivedOrders)
+  );
+  window.localStorage.setItem(
+    STORAGE_KEYS.SETTINGS,
+    JSON.stringify(next.settings)
+  );
+  listeners.forEach((listener) => listener());
+  if (broadcast) {
+    try {
+      getBroadcastChannel()?.postMessage({ type: "sync", at: Date.now() });
+    } catch {
+      // ignore closed channel
+    }
+  }
 }
 
 function updateStoreState(
@@ -161,27 +334,27 @@ function updateStoreState(
 ) {
   const base = loadClientSnapshot();
   const next = { ...updater(base), mountedAtMs: Date.now() };
-  clientSnapshot = next;
-  window.localStorage.setItem(STORAGE_KEYS.MENU, JSON.stringify(next.menuItems));
-  window.localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(next.orders));
-  window.localStorage.setItem(
-    STORAGE_KEYS.SETTINGS,
-    JSON.stringify(next.settings)
-  );
-  listeners.forEach((listener) => listener());
+  persistSnapshot(next, true);
 }
 
 function subscribeStore(listener: () => void) {
   listeners.add(listener);
-  const handleStorage = () => {
+
+  const reloadFromStorage = () => {
     clientSnapshot = null;
     loadClientSnapshot();
     listeners.forEach((fn) => fn());
   };
-  window.addEventListener("storage", handleStorage);
+
+  window.addEventListener("storage", reloadFromStorage);
+  const bc = getBroadcastChannel();
+  const handleBc = () => reloadFromStorage();
+  bc?.addEventListener("message", handleBc);
+
   return () => {
     listeners.delete(listener);
-    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener("storage", reloadFromStorage);
+    bc?.removeEventListener("message", handleBc);
   };
 }
 
@@ -190,20 +363,31 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+export interface LiveSyncStatus {
+  state: "idle" | "syncing" | "synced" | "error";
+  lastSyncedAt: string;
+  message?: string;
+}
+
 interface CafeStoreContextValue {
   hydrated: boolean;
   mountedAtMs: number;
+  businessDate: string;
   menuItems: MenuItem[];
+  favourites: FavouriteCustomer[];
   orders: Order[];
   pendingOrders: Order[];
   completedOrders: Order[];
+  archivedOrders: Order[];
   settings: AppSettings;
   todayRevenue: number;
   todayCompletedCount: number;
   nextOrderNumber: string;
   canInstallPwa: boolean;
   isStandalone: boolean;
+  liveSyncStatus: LiveSyncStatus;
   promptInstallPwa: () => Promise<boolean>;
+  syncNow: () => Promise<boolean>;
   addMenuItem: (input: {
     name: string;
     description: string;
@@ -218,6 +402,15 @@ interface CafeStoreContextValue {
   deleteMenuItem: (id: string) => void;
   toggleItemAvailability: (id: string) => void;
   toggleItemFrequent: (id: string) => void;
+  addFavouriteCustomer: (input: {
+    name: string;
+    whatsappNumber: string;
+  }) => FavouriteCustomer;
+  updateFavouriteCustomer: (
+    id: string,
+    patch: Partial<Omit<FavouriteCustomer, "id" | "createdAt">>
+  ) => void;
+  deleteFavouriteCustomer: (id: string) => void;
   createPendingOrder: (input: {
     customerName: string;
     whatsappNumber: string;
@@ -243,6 +436,18 @@ interface CafeStoreContextValue {
     rows: SheetLedgerRow[];
     error?: string;
   }>;
+  fetchArchiveLedger: () => Promise<{
+    ok: boolean;
+    rows: SheetLedgerRow[];
+    needsArchiveWorkbook?: boolean;
+    error?: string;
+  }>;
+  archiveFinishedMonthsNow: () => Promise<{
+    ok: boolean;
+    archivedCount: number;
+    skippedNoWorkbook2?: boolean;
+    error?: string;
+  }>;
   updateSettings: (patch: Partial<AppSettings>) => void;
   resetDemoMenu: () => void;
   importBackupData: (rawJson: string) => { ok: boolean; message: string };
@@ -265,11 +470,34 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     () => SERVER_SNAPSHOT
   );
 
-  const { hydrated, mountedAtMs, menuItems, orders, settings } = snapshot;
+  const {
+    hydrated,
+    mountedAtMs,
+    businessDate,
+    allMenuItems,
+    allFavourites,
+    orders,
+    archivedOrders,
+    settings,
+  } = snapshot;
 
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [installedOverride, setInstalledOverride] = useState(false);
+  const [liveSyncStatus, setLiveSyncStatus] = useState<LiveSyncStatus>({
+    state: "idle",
+    lastSyncedAt: "",
+  });
+
+  // Track debounced order updates and active uploads so polls never clobber in-flight edits
+  const orderDebounceRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+  const inFlightOrderIdsRef = useRef<Set<string>>(new Set());
+  const inFlightMenuIdsRef = useRef<Set<string>>(new Set());
+  const inFlightFavouriteIdsRef = useRef<Set<string>>(new Set());
+  const isSyncingRef = useRef(false);
+  const didInitialPushRef = useRef<string>("");
 
   const isStandalone =
     installedOverride ||
@@ -277,7 +505,421 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       (window.matchMedia("(display-mode: standalone)").matches ||
         Boolean((window.navigator as { standalone?: boolean }).standalone)));
 
+  const pushOrderUp = useCallback(async (order: Order) => {
+    const snap = loadClientSnapshot();
+    const scriptUrl = snap.settings.googleScriptUrl.trim();
+    if (!scriptUrl) return false;
+
+    inFlightOrderIdsRef.current.add(order.id);
+    try {
+      const res = await syncOrderUpsertToSheet(
+        scriptUrl,
+        order,
+        snap.businessDate || getLocalDateKey()
+      );
+      if (res.ok) {
+        updateStoreState((curr) => {
+          const canonical = res.order
+            ? { ...res.order, sheetSyncStatus: "synced" as const }
+            : undefined;
+          const nextOrders = res.stale
+            ? curr.orders.filter((o) => o.id !== order.id)
+            : curr.orders.map((o) =>
+                o.id === order.id
+                  ? canonical && o.updatedAt <= canonical.updatedAt
+                    ? canonical
+                    : { ...o, sheetSyncStatus: "synced" as const, sheetSyncError: undefined }
+                  : o
+              );
+          const nextSeq = Math.max(
+            curr.settings.nextOrderSequence,
+            res.nextOrderSequence || 0
+          );
+          const nextArchived =
+            canonical && canonical.status === "completed"
+              ? mergeArchivedOrders(curr.archivedOrders, [canonical])
+              : curr.archivedOrders;
+
+          return {
+            ...curr,
+            orders: nextOrders,
+            archivedOrders: nextArchived,
+            settings:
+              nextSeq > curr.settings.nextOrderSequence
+                ? { ...curr.settings, nextOrderSequence: nextSeq }
+                : curr.settings,
+          };
+        });
+        return true;
+      }
+
+      updateStoreState((curr) => ({
+        ...curr,
+        orders: curr.orders.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                sheetSyncStatus: "failed",
+                sheetSyncError: res.error,
+              }
+            : o
+        ),
+      }));
+      return false;
+    } finally {
+      inFlightOrderIdsRef.current.delete(order.id);
+    }
+  }, []);
+
+  const scheduleOrderSync = useCallback(
+    (orderId: string, immediate = false) => {
+      const existingTimer = orderDebounceRef.current.get(orderId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        orderDebounceRef.current.delete(orderId);
+      }
+
+      const execute = () => {
+        orderDebounceRef.current.delete(orderId);
+        const latest = loadClientSnapshot().orders.find((o) => o.id === orderId);
+        if (latest) {
+          void pushOrderUp(latest);
+        }
+      };
+
+      if (immediate) {
+        execute();
+      } else {
+        const timer = setTimeout(execute, 450);
+        orderDebounceRef.current.set(orderId, timer);
+      }
+    },
+    [pushOrderUp]
+  );
+
+  const pushMenuItemsUp = useCallback(async (items: MenuItem[]) => {
+    const scriptUrl = loadClientSnapshot().settings.googleScriptUrl.trim();
+    if (!scriptUrl || items.length === 0) return;
+
+    items.forEach((it) => inFlightMenuIdsRef.current.add(it.id));
+    try {
+      await syncMenuItemsToSheet(scriptUrl, items);
+    } finally {
+      items.forEach((it) => inFlightMenuIdsRef.current.delete(it.id));
+    }
+  }, []);
+
+  const pushFavouritesUp = useCallback(async (items: FavouriteCustomer[]) => {
+    const scriptUrl = loadClientSnapshot().settings.googleScriptUrl.trim();
+    if (!scriptUrl || items.length === 0) return;
+
+    items.forEach((it) => inFlightFavouriteIdsRef.current.add(it.id));
+    try {
+      await syncFavouritesToSheet(scriptUrl, items);
+    } finally {
+      items.forEach((it) => inFlightFavouriteIdsRef.current.delete(it.id));
+    }
+  }, []);
+
+  const applyRemoteSyncState = useCallback(
+    (remote: Awaited<ReturnType<typeof fetchRemoteSyncState>>) => {
+      if (!remote.ok) return;
+
+      updateStoreState((curr) => {
+        let working = curr;
+        const todayKey = getLocalDateKey();
+        const effectiveDate =
+          remote.lastResetDate && remote.lastResetDate > working.businessDate
+            ? remote.lastResetDate
+            : todayKey > working.businessDate
+            ? todayKey
+            : working.businessDate;
+
+        if (effectiveDate > working.businessDate) {
+          working = applyRolloverToSnapshot(working, effectiveDate).next;
+        }
+
+        // Merge liveOrders (today's active queue)
+        const orderMap = new Map<string, Order>();
+        const pendingUploadSet = new Set(orderDebounceRef.current.keys());
+        for (const id of inFlightOrderIdsRef.current) {
+          pendingUploadSet.add(id);
+        }
+
+        for (const remoteOrder of remote.liveOrders || []) {
+          if (
+            remoteOrder.businessDate &&
+            effectiveDate &&
+            remoteOrder.businessDate < effectiveDate
+          ) {
+            continue;
+          }
+          orderMap.set(remoteOrder.id, {
+            ...remoteOrder,
+            sheetSyncStatus: "synced",
+          });
+        }
+
+        for (const localOrder of working.orders) {
+          if (
+            localOrder.businessDate &&
+            effectiveDate &&
+            localOrder.businessDate < effectiveDate
+          ) {
+            continue;
+          }
+          const remoteOrder = orderMap.get(localOrder.id);
+          if (!remoteOrder) {
+            // Keep locally created orders that haven't uploaded yet
+            if (
+              localOrder.sheetSyncStatus !== "synced" ||
+              pendingUploadSet.has(localOrder.id)
+            ) {
+              orderMap.set(localOrder.id, localOrder);
+            }
+          } else if (
+            pendingUploadSet.has(localOrder.id) ||
+            localOrder.updatedAt > remoteOrder.updatedAt
+          ) {
+            orderMap.set(localOrder.id, localOrder);
+          }
+        }
+
+        const mergedOrders = Array.from(orderMap.values()).sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
+        );
+
+        // Merge menuItems
+        let mergedMenu = working.allMenuItems;
+        if (Array.isArray(remote.menuItems) && remote.menuItems.length > 0) {
+          const menuMap = new Map<string, MenuItem>();
+          for (const rm of remote.menuItems) {
+            menuMap.set(rm.id, rm);
+          }
+          for (const lm of working.allMenuItems) {
+            const rm = menuMap.get(lm.id);
+            if (!rm) {
+              if (
+                inFlightMenuIdsRef.current.has(lm.id) ||
+                !lm.id.startsWith("seed-")
+              ) {
+                menuMap.set(lm.id, lm);
+              }
+            } else if (
+              inFlightMenuIdsRef.current.has(lm.id) ||
+              lm.updatedAt > rm.updatedAt
+            ) {
+              menuMap.set(lm.id, lm);
+            }
+          }
+          mergedMenu = Array.from(menuMap.values()).sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt)
+          );
+        }
+
+        // Merge favouriteCustomers
+        let mergedFavourites = working.allFavourites;
+        if (
+          Array.isArray(remote.favouriteCustomers) &&
+          remote.favouriteCustomers.length > 0
+        ) {
+          const favMap = new Map<string, FavouriteCustomer>();
+          for (const rf of remote.favouriteCustomers) {
+            favMap.set(rf.id, rf);
+          }
+          for (const lf of working.allFavourites) {
+            const rf = favMap.get(lf.id);
+            if (!rf) {
+              favMap.set(lf.id, lf);
+            } else if (
+              inFlightFavouriteIdsRef.current.has(lf.id) ||
+              lf.updatedAt > rf.updatedAt
+            ) {
+              favMap.set(lf.id, lf);
+            }
+          }
+          mergedFavourites = Array.from(favMap.values()).sort((a, b) =>
+            a.name.localeCompare(b.name)
+          );
+        }
+
+        // Merge shared config
+        let nextSettings = { ...working.settings };
+        if (remote.config) {
+          const remoteTs = remote.config.configUpdatedAt || "";
+          const localTs = nextSettings.configUpdatedAt || "";
+          if (!localTs || (remoteTs && remoteTs > localTs)) {
+            nextSettings = {
+              ...nextSettings,
+              cafeName: remote.config.cafeName ?? nextSettings.cafeName,
+              logoText: remote.config.logoText ?? nextSettings.logoText,
+              logoImageUrl:
+                remote.config.logoImageUrl !== undefined
+                  ? remote.config.logoImageUrl
+                  : nextSettings.logoImageUrl,
+              currencySymbol:
+                remote.config.currencySymbol ?? nextSettings.currencySymbol,
+              gstRate:
+                remote.config.gstRate !== undefined
+                  ? remote.config.gstRate
+                  : nextSettings.gstRate,
+              defaultCountryCode:
+                remote.config.defaultCountryCode ??
+                nextSettings.defaultCountryCode,
+              archiveSpreadsheetInput:
+                remote.config.archiveSpreadsheetInput !== undefined
+                  ? remote.config.archiveSpreadsheetInput
+                  : nextSettings.archiveSpreadsheetInput,
+              configUpdatedAt: remoteTs || nextSettings.configUpdatedAt,
+            };
+          }
+        }
+
+        const highestLocalSeq = [...mergedOrders, ...working.archivedOrders].reduce(
+          (max, o) => Math.max(max, o.orderSequence || 0),
+          0
+        );
+        nextSettings.nextOrderSequence = Math.max(
+          nextSettings.nextOrderSequence,
+          remote.nextOrderSequence || 1,
+          highestLocalSeq + 1
+        );
+
+        const completedToday = mergedOrders.filter(
+          (o) => o.status === "completed"
+        );
+
+        return {
+          ...working,
+          businessDate: effectiveDate,
+          allMenuItems: mergedMenu,
+          allFavourites: mergedFavourites,
+          orders: mergedOrders,
+          archivedOrders: mergeArchivedOrders(
+            working.archivedOrders,
+            completedToday
+          ),
+          settings: nextSettings,
+        };
+      });
+    },
+    []
+  );
+
+  const syncNow = useCallback(async (): Promise<boolean> => {
+    const snap = loadClientSnapshot();
+    const scriptUrl = snap.settings.googleScriptUrl.trim();
+    if (!scriptUrl || isSyncingRef.current) return false;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+
+    isSyncingRef.current = true;
+    setLiveSyncStatus((prev) => ({ ...prev, state: "syncing" }));
+
+    try {
+      const todayKey = getLocalDateKey();
+
+      // First push any locally-modified unsynced items/orders
+      if (didInitialPushRef.current !== scriptUrl) {
+        const pushRes = await pushAllStateToSheet(scriptUrl, {
+          businessDate: todayKey,
+          menuItems: snap.allMenuItems,
+          favouriteCustomers: snap.allFavourites,
+          orders: snap.orders,
+        });
+        if (pushRes.ok) {
+          didInitialPushRef.current = scriptUrl;
+          applyRemoteSyncState(pushRes);
+          setLiveSyncStatus({
+            state: "synced",
+            lastSyncedAt: new Date().toLocaleTimeString("en-IN", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            }),
+          });
+          return true;
+        }
+      } else {
+        const unsynced = snap.orders.filter(
+          (o) => o.sheetSyncStatus !== "synced" && !orderDebounceRef.current.has(o.id)
+        );
+        for (const o of unsynced) {
+          await pushOrderUp(o);
+        }
+      }
+
+      const remote = await fetchRemoteSyncState(scriptUrl, todayKey);
+      if (remote.ok) {
+        applyRemoteSyncState(remote);
+        setLiveSyncStatus({
+          state: "synced",
+          lastSyncedAt: new Date().toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+          }),
+        });
+        return true;
+      }
+
+      setLiveSyncStatus((prev) => ({
+        ...prev,
+        state: "error",
+        message: remote.error,
+      }));
+      return false;
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [applyRemoteSyncState, pushOrderUp]);
+
+  const checkAndRunMidnightReset = useCallback(async () => {
+    const snap = loadClientSnapshot();
+    const todayKey = getLocalDateKey();
+    if (todayKey <= snap.businessDate) return;
+
+    // Flush any unsynced completed orders before clearing today's Orders & Billing queue
+    const scriptUrl = snap.settings.googleScriptUrl.trim();
+    if (scriptUrl && typeof navigator !== "undefined" && navigator.onLine) {
+      const unsyncedCompleted = snap.orders.filter(
+        (o) => o.status === "completed" && o.sheetSyncStatus !== "synced"
+      );
+      for (const o of unsyncedCompleted) {
+        await pushOrderUp(o);
+      }
+    }
+
+    updateStoreState((curr) => applyRolloverToSnapshot(curr, todayKey).next);
+
+    if (scriptUrl && typeof navigator !== "undefined" && navigator.onLine) {
+      const remote = await triggerRemoteMidnightReset(scriptUrl, todayKey);
+      if (remote.ok) {
+        applyRemoteSyncState(remote);
+      }
+    }
+  }, [applyRemoteSyncState, pushOrderUp]);
+
+  // Support optional ?sheet=<appsScriptUrl> auto-connect link + PWA install prompt
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const sheetParam = params.get("sheet");
+      if (sheetParam && sheetParam.trim().startsWith("https://")) {
+        const cleanUrl = sheetParam.trim();
+        updateStoreState((curr) => ({
+          ...curr,
+          settings: {
+            ...curr.settings,
+            googleScriptUrl: cleanUrl,
+          },
+        }));
+        params.delete("sheet");
+        const nextSearch = params.toString();
+        const nextPath = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, "", nextPath);
+      }
+    }
+
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
       setInstallPrompt(event as BeforeInstallPromptEvent);
@@ -298,39 +940,68 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Background auto-retry unsynced completed orders when online
+  // Exact 12:00 AM Midnight Reset timer + wake-from-sleep check
+  useEffect(() => {
+    if (!hydrated) return;
+
+    let timerId: ReturnType<typeof setTimeout>;
+    const armTimer = () => {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => {
+        void checkAndRunMidnightReset().finally(armTimer);
+      }, msUntilNextMidnight());
+    };
+
+    void checkAndRunMidnightReset();
+    armTimer();
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void checkAndRunMidnightReset();
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      clearTimeout(timerId);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [businessDate, checkAndRunMidnightReset, hydrated]);
+
+  // Continuous cross-device sync poll (every 4s while visible) + online/focus triggers
   useEffect(() => {
     if (!hydrated || !settings.googleScriptUrl.trim()) return;
 
-    const syncUnsynced = async () => {
-      if (typeof navigator !== "undefined" && !navigator.onLine) return;
-      const unsynced = orders.filter(
-        (o) =>
-          o.status === "completed" &&
-          (o.sheetSyncStatus === "pending" || o.sheetSyncStatus === "failed")
-      );
-      if (unsynced.length === 0) return;
+    const initTimer = setTimeout(() => {
+      void syncNow();
+    }, 0);
 
-      for (const order of unsynced) {
-        const res = await syncOrderToSheet(settings.googleScriptUrl, order);
-        updateStoreState((curr) => ({
-          ...curr,
-          orders: curr.orders.map((o) =>
-            o.id === order.id
-              ? {
-                  ...o,
-                  sheetSyncStatus: res.ok ? "synced" : "failed",
-                  sheetSyncError: res.ok ? undefined : res.error,
-                }
-              : o
-          ),
-        }));
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void syncNow();
+      }
+    }, 4000);
+
+    const handleResume = () => {
+      if (document.visibilityState === "visible") {
+        void syncNow();
       }
     };
 
-    window.addEventListener("online", syncUnsynced);
-    return () => window.removeEventListener("online", syncUnsynced);
-  }, [hydrated, orders, settings.googleScriptUrl]);
+    window.addEventListener("online", handleResume);
+    window.addEventListener("focus", handleResume);
+    document.addEventListener("visibilitychange", handleResume);
+
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+      window.removeEventListener("online", handleResume);
+      window.removeEventListener("focus", handleResume);
+      document.removeEventListener("visibilitychange", handleResume);
+    };
+  }, [hydrated, settings.googleScriptUrl, syncNow]);
 
   const promptInstallPwa = useCallback(async () => {
     if (!installPrompt) return false;
@@ -361,59 +1032,149 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         isFrequent: input.isFrequent ?? false,
         createdAt: now,
         updatedAt: now,
+        deleted: false,
       };
       updateStoreState((curr) => ({
         ...curr,
-        menuItems: [newItem, ...curr.menuItems],
+        allMenuItems: [newItem, ...curr.allMenuItems],
       }));
+      void pushMenuItemsUp([newItem]);
       return newItem;
     },
-    []
+    [pushMenuItemsUp]
   );
 
   const updateMenuItem = useCallback(
     (id: string, patch: Partial<Omit<MenuItem, "id" | "createdAt">>) => {
       const now = new Date().toISOString();
+      let updatedItem: MenuItem | undefined;
       updateStoreState((curr) => ({
         ...curr,
-        menuItems: curr.menuItems.map((item) =>
-          item.id === id ? { ...item, ...patch, updatedAt: now } : item
-        ),
+        allMenuItems: curr.allMenuItems.map((item) => {
+          if (item.id !== id) return item;
+          updatedItem = { ...item, ...patch, updatedAt: now };
+          return updatedItem;
+        }),
       }));
+      if (updatedItem) void pushMenuItemsUp([updatedItem]);
     },
-    []
+    [pushMenuItemsUp]
   );
 
-  const deleteMenuItem = useCallback((id: string) => {
-    updateStoreState((curr) => ({
-      ...curr,
-      menuItems: curr.menuItems.filter((item) => item.id !== id),
-    }));
-  }, []);
+  const deleteMenuItem = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      let tombstone: MenuItem | undefined;
+      updateStoreState((curr) => ({
+        ...curr,
+        allMenuItems: curr.allMenuItems.map((item) => {
+          if (item.id !== id) return item;
+          tombstone = { ...item, deleted: true, updatedAt: now };
+          return tombstone;
+        }),
+      }));
+      if (tombstone) void pushMenuItemsUp([tombstone]);
+    },
+    [pushMenuItemsUp]
+  );
 
-  const toggleItemAvailability = useCallback((id: string) => {
-    const now = new Date().toISOString();
-    updateStoreState((curr) => ({
-      ...curr,
-      menuItems: curr.menuItems.map((item) =>
-        item.id === id
-          ? { ...item, available: !item.available, updatedAt: now }
-          : item
-      ),
-    }));
-  }, []);
+  const toggleItemAvailability = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      let updatedItem: MenuItem | undefined;
+      updateStoreState((curr) => ({
+        ...curr,
+        allMenuItems: curr.allMenuItems.map((item) => {
+          if (item.id !== id) return item;
+          updatedItem = { ...item, available: !item.available, updatedAt: now };
+          return updatedItem;
+        }),
+      }));
+      if (updatedItem) void pushMenuItemsUp([updatedItem]);
+    },
+    [pushMenuItemsUp]
+  );
 
-  const toggleItemFrequent = useCallback((id: string) => {
-    const now = new Date().toISOString();
-    updateStoreState((curr) => ({
-      ...curr,
-      menuItems: curr.menuItems.map((item) =>
-        item.id === id
-          ? { ...item, isFrequent: !item.isFrequent, updatedAt: now }
-          : item
-      ),
-    }));
-  }, []);
+  const toggleItemFrequent = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      let updatedItem: MenuItem | undefined;
+      updateStoreState((curr) => ({
+        ...curr,
+        allMenuItems: curr.allMenuItems.map((item) => {
+          if (item.id !== id) return item;
+          updatedItem = {
+            ...item,
+            isFrequent: !item.isFrequent,
+            updatedAt: now,
+          };
+          return updatedItem;
+        }),
+      }));
+      if (updatedItem) void pushMenuItemsUp([updatedItem]);
+    },
+    [pushMenuItemsUp]
+  );
+
+  const addFavouriteCustomer = useCallback(
+    (input: { name: string; whatsappNumber: string }): FavouriteCustomer => {
+      const now = new Date().toISOString();
+      const newFav: FavouriteCustomer = {
+        id: createId("fav"),
+        name: input.name.trim(),
+        whatsappNumber: input.whatsappNumber.trim(),
+        createdAt: now,
+        updatedAt: now,
+        deleted: false,
+      };
+      updateStoreState((curr) => ({
+        ...curr,
+        allFavourites: [...curr.allFavourites, newFav].sort((a, b) =>
+          a.name.localeCompare(b.name)
+        ),
+      }));
+      void pushFavouritesUp([newFav]);
+      return newFav;
+    },
+    [pushFavouritesUp]
+  );
+
+  const updateFavouriteCustomer = useCallback(
+    (
+      id: string,
+      patch: Partial<Omit<FavouriteCustomer, "id" | "createdAt">>
+    ) => {
+      const now = new Date().toISOString();
+      let updatedFav: FavouriteCustomer | undefined;
+      updateStoreState((curr) => ({
+        ...curr,
+        allFavourites: curr.allFavourites.map((fav) => {
+          if (fav.id !== id) return fav;
+          updatedFav = { ...fav, ...patch, updatedAt: now };
+          return updatedFav;
+        }),
+      }));
+      if (updatedFav) void pushFavouritesUp([updatedFav]);
+    },
+    [pushFavouritesUp]
+  );
+
+  const deleteFavouriteCustomer = useCallback(
+    (id: string) => {
+      const now = new Date().toISOString();
+      let tombstone: FavouriteCustomer | undefined;
+      updateStoreState((curr) => ({
+        ...curr,
+        allFavourites: curr.allFavourites.map((fav) => {
+          if (fav.id !== id) return fav;
+          tombstone = { ...fav, deleted: true, updatedAt: now };
+          return tombstone;
+        }),
+      }));
+      if (tombstone) void pushFavouritesUp([tombstone]);
+    },
+    [pushFavouritesUp]
+  );
 
   const createPendingOrder = useCallback(
     (input: {
@@ -423,11 +1184,19 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       items: OrderItem[];
     }): Order => {
       let created!: Order;
+      const nowIso = new Date().toISOString();
+      const todayKey = getLocalDateKey();
+
       updateStoreState((curr) => {
-        const seq = Math.max(1, curr.settings.nextOrderSequence);
-        const totals = calculateOrderTotals(input.items, curr.settings.gstRate);
+        const rolled =
+          curr.businessDate < todayKey
+            ? applyRolloverToSnapshot(curr, todayKey).next
+            : curr;
+        const seq = Math.max(1, rolled.settings.nextOrderSequence);
+        const totals = calculateOrderTotals(input.items, rolled.settings.gstRate);
         created = {
           id: createId("ord"),
+          businessDate: todayKey,
           orderSequence: seq,
           orderNumber: formatOrderNumber(seq),
           customerName: input.customerName.trim(),
@@ -439,25 +1208,31 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           gstAmount: totals.gstAmount,
           total: totals.total,
           status: "pending",
-          createdAt: new Date().toISOString(),
-          sheetSyncStatus: "idle",
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          sheetSyncStatus: rolled.settings.googleScriptUrl.trim()
+            ? "pending"
+            : "idle",
         };
         return {
-          ...curr,
-          orders: [created, ...curr.orders],
+          ...rolled,
+          orders: [created, ...rolled.orders],
           settings: {
-            ...curr.settings,
+            ...rolled.settings,
             nextOrderSequence: seq + 1,
           },
         };
       });
+
+      scheduleOrderSync(created.id, true);
       return created;
     },
-    []
+    [scheduleOrderSync]
   );
 
   const mutatePendingOrderItems = useCallback(
     (orderId: string, transform: (items: OrderItem[]) => OrderItem[]) => {
+      const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
         ...curr,
         orders: curr.orders.map((order) => {
@@ -470,11 +1245,16 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
             subtotal: totals.subtotal,
             gstAmount: totals.gstAmount,
             total: totals.total,
+            updatedAt: nowIso,
+            sheetSyncStatus: curr.settings.googleScriptUrl.trim()
+              ? "pending"
+              : order.sheetSyncStatus,
           };
         }),
       }));
+      scheduleOrderSync(orderId, false);
     },
-    []
+    [scheduleOrderSync]
   );
 
   const updatePendingOrderItemQty = useCallback(
@@ -529,32 +1309,48 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const updatePendingOrderPaymentMethod = useCallback(
     (orderId: string, paymentMethod: PaymentMethod) => {
+      const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
         ...curr,
         orders: curr.orders.map((order) =>
           order.id === orderId && order.status === "pending"
-            ? { ...order, paymentMethod }
+            ? {
+                ...order,
+                paymentMethod,
+                updatedAt: nowIso,
+                sheetSyncStatus: curr.settings.googleScriptUrl.trim()
+                  ? "pending"
+                  : order.sheetSyncStatus,
+              }
             : order
         ),
       }));
+      scheduleOrderSync(orderId, false);
     },
-    []
+    [scheduleOrderSync]
   );
 
   const markOrderAsPaid = useCallback(
     async (orderId: string): Promise<Order | undefined> => {
-      const target = loadClientSnapshot().orders.find((o) => o.id === orderId);
+      const pendingTimer = orderDebounceRef.current.get(orderId);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        orderDebounceRef.current.delete(orderId);
+      }
+
+      const snap = loadClientSnapshot();
+      const target = snap.orders.find((o) => o.id === orderId);
       if (!target) return undefined;
 
-      const currentSettings = loadClientSnapshot().settings;
       const completedAt = new Date().toISOString();
-      const totals = calculateOrderTotals(target.items, currentSettings.gstRate);
-      const hasSheetUrl = Boolean(currentSettings.googleScriptUrl.trim());
+      const totals = calculateOrderTotals(target.items, snap.settings.gstRate);
+      const hasSheetUrl = Boolean(snap.settings.googleScriptUrl.trim());
       const completedOrder: Order = {
         ...target,
         ...totals,
         status: "completed",
         completedAt,
+        updatedAt: completedAt,
         sheetSyncStatus: hasSheetUrl ? "pending" : "idle",
         sheetSyncError: undefined,
       };
@@ -562,76 +1358,58 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       updateStoreState((curr) => ({
         ...curr,
         orders: curr.orders.map((o) => (o.id === orderId ? completedOrder : o)),
+        archivedOrders: mergeArchivedOrders(curr.archivedOrders, [
+          completedOrder,
+        ]),
       }));
 
-      // Phase 7: Automated background logging to Google Sheets
       if (hasSheetUrl) {
-        const res = await syncOrderToSheet(
-          currentSettings.googleScriptUrl,
+        await pushOrderUp(completedOrder);
+        return (
+          loadClientSnapshot().orders.find((o) => o.id === orderId) ||
           completedOrder
         );
-        const finalOrder: Order = {
-          ...completedOrder,
-          sheetSyncStatus: res.ok ? "synced" : "failed",
-          sheetSyncError: res.ok ? undefined : res.error,
-        };
-        updateStoreState((curr) => ({
-          ...curr,
-          orders: curr.orders.map((o) => (o.id === orderId ? finalOrder : o)),
-        }));
-        return finalOrder;
       }
 
       return completedOrder;
     },
-    []
+    [pushOrderUp]
   );
 
-  const retrySheetSync = useCallback(async (orderId: string): Promise<boolean> => {
-    const snap = loadClientSnapshot();
-    const target = snap.orders.find((o) => o.id === orderId);
-    if (!target || !snap.settings.googleScriptUrl.trim()) return false;
-
-    updateStoreState((curr) => ({
-      ...curr,
-      orders: curr.orders.map((o) =>
-        o.id === orderId ? { ...o, sheetSyncStatus: "pending" } : o
-      ),
-    }));
-
-    const res = await syncOrderToSheet(snap.settings.googleScriptUrl, target);
-    updateStoreState((curr) => ({
-      ...curr,
-      orders: curr.orders.map((o) =>
-        o.id === orderId
-          ? {
-              ...o,
-              sheetSyncStatus: res.ok ? "synced" : "failed",
-              sheetSyncError: res.ok ? undefined : res.error,
-            }
-          : o
-      ),
-    }));
-    return res.ok;
-  }, []);
+  const retrySheetSync = useCallback(
+    async (orderId: string): Promise<boolean> => {
+      const snap = loadClientSnapshot();
+      const target =
+        snap.orders.find((o) => o.id === orderId) ||
+        snap.archivedOrders.find((o) => o.id === orderId);
+      if (!target || !snap.settings.googleScriptUrl.trim()) return false;
+      return pushOrderUp(target);
+    },
+    [pushOrderUp]
+  );
 
   const syncAllPendingToSheet = useCallback(async () => {
     const snap = loadClientSnapshot();
     if (!snap.settings.googleScriptUrl.trim()) {
       return { synced: 0, failed: 0 };
     }
-    const candidates = snap.orders.filter(
-      (o) => o.status === "completed" && o.sheetSyncStatus !== "synced"
-    );
+    const candidates = [
+      ...snap.orders.filter((o) => o.sheetSyncStatus !== "synced"),
+      ...snap.archivedOrders.filter(
+        (o) =>
+          o.sheetSyncStatus !== "synced" &&
+          !snap.orders.some((live) => live.id === o.id)
+      ),
+    ];
     let synced = 0;
     let failed = 0;
     for (const order of candidates) {
-      const ok = await retrySheetSync(order.id);
+      const ok = await pushOrderUp(order);
       if (ok) synced += 1;
       else failed += 1;
     }
     return { synced, failed };
-  }, [retrySheetSync]);
+  }, [pushOrderUp]);
 
   const fetchSheetLedger = useCallback(async () => {
     const scriptUrl = loadClientSnapshot().settings.googleScriptUrl;
@@ -656,32 +1434,77 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     return res;
   }, []);
 
+  const fetchArchiveLedger = useCallback(async () => {
+    const scriptUrl = loadClientSnapshot().settings.googleScriptUrl;
+    return fetchArchiveOrdersFromWorkbook2(scriptUrl);
+  }, []);
+
+  const archiveFinishedMonthsNow = useCallback(async () => {
+    const snap = loadClientSnapshot();
+    const res = await triggerArchiveFinishedMonths(
+      snap.settings.googleScriptUrl,
+      snap.businessDate || getLocalDateKey()
+    );
+    if (res.ok && res.archivedCount > 0) {
+      const currentMonth = getLocalDateKey().slice(0, 7);
+      updateStoreState((curr) => ({
+        ...curr,
+        archivedOrders: curr.archivedOrders.filter((o) => {
+          const m = (o.businessDate || (o.completedAt || o.createdAt).slice(0, 7)).slice(0, 7);
+          return m >= currentMonth;
+        }),
+      }));
+    }
+    return res;
+  }, []);
+
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    updateStoreState((curr) => ({
-      ...curr,
-      settings: { ...curr.settings, ...patch },
-    }));
+    const nowIso = new Date().toISOString();
+    let updatedSettings!: AppSettings;
+    updateStoreState((curr) => {
+      updatedSettings = {
+        ...curr.settings,
+        ...patch,
+        configUpdatedAt: nowIso,
+      };
+      return {
+        ...curr,
+        settings: updatedSettings,
+      };
+    });
+    if (updatedSettings.googleScriptUrl.trim()) {
+      void syncSettingsToSheet(
+        updatedSettings.googleScriptUrl,
+        updatedSettings
+      );
+    }
   }, []);
 
   const resetDemoMenu = useCallback(() => {
     const now = new Date().toISOString();
+    const seeded: MenuItem[] = STARTER_MENU_ITEMS.map((item) => ({
+      ...item,
+      createdAt: now,
+      updatedAt: now,
+      deleted: false,
+    }));
     updateStoreState((curr) => ({
       ...curr,
-      menuItems: STARTER_MENU_ITEMS.map((item) => ({
-        ...item,
-        createdAt: now,
-        updatedAt: now,
-      })),
+      allMenuItems: seeded,
     }));
-  }, []);
+    void pushMenuItemsUp(seeded);
+  }, [pushMenuItemsUp]);
 
   const exportBackupData = useCallback(() => {
     const snap = loadClientSnapshot();
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        menuItems: snap.menuItems,
+        businessDate: snap.businessDate,
+        menuItems: snap.allMenuItems.filter((m) => !m.deleted),
+        favourites: snap.allFavourites.filter((f) => !f.deleted),
         orders: snap.orders,
+        archivedOrders: snap.archivedOrders,
         settings: snap.settings,
       },
       null,
@@ -693,25 +1516,55 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const parsed = JSON.parse(rawJson) as {
         menuItems?: MenuItem[];
+        favourites?: FavouriteCustomer[];
         orders?: Order[];
+        archivedOrders?: Order[];
         settings?: Partial<AppSettings>;
       };
-      updateStoreState((curr) => ({
-        ...curr,
-        menuItems: Array.isArray(parsed.menuItems)
-          ? parsed.menuItems
-          : curr.menuItems,
-        orders: Array.isArray(parsed.orders) ? parsed.orders : curr.orders,
-        settings:
-          parsed.settings && typeof parsed.settings === "object"
-            ? { ...curr.settings, ...parsed.settings }
-            : curr.settings,
-      }));
+      updateStoreState((curr) => {
+        const nextOrders = Array.isArray(parsed.orders)
+          ? parsed.orders
+          : curr.orders;
+        const nextArchived = mergeArchivedOrders(
+          Array.isArray(parsed.archivedOrders)
+            ? parsed.archivedOrders
+            : curr.archivedOrders,
+          nextOrders.filter((o) => o.status === "completed")
+        );
+        return {
+          ...curr,
+          allMenuItems: Array.isArray(parsed.menuItems)
+            ? parsed.menuItems
+            : curr.allMenuItems,
+          allFavourites: Array.isArray(parsed.favourites)
+            ? parsed.favourites
+            : curr.allFavourites,
+          orders: nextOrders,
+          archivedOrders: nextArchived,
+          settings:
+            parsed.settings && typeof parsed.settings === "object"
+              ? { ...curr.settings, ...parsed.settings }
+              : curr.settings,
+        };
+      });
       return { ok: true, message: "Backup imported successfully." };
     } catch {
       return { ok: false, message: "Invalid JSON backup file." };
     }
   }, []);
+
+  const menuItems = useMemo(
+    () => allMenuItems.filter((m) => !m.deleted),
+    [allMenuItems]
+  );
+
+  const favourites = useMemo(
+    () =>
+      allFavourites
+        .filter((f) => !f.deleted)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [allFavourites]
+  );
 
   const pendingOrders = useMemo(
     () => orders.filter((o) => o.status === "pending"),
@@ -724,18 +1577,24 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const { todayRevenue, todayCompletedCount } = useMemo(() => {
-    if (!hydrated || !mountedAtMs) return { todayRevenue: 0, todayCompletedCount: 0 };
+    if (!hydrated || !mountedAtMs) {
+      return { todayRevenue: 0, todayCompletedCount: 0 };
+    }
     const now = new Date(mountedAtMs);
     let rev = 0;
     let count = 0;
-    for (const o of completedOrders) {
+    // Today's completed orders (active Orders & Billing + archived if any)
+    const seen = new Set<string>();
+    for (const o of [...completedOrders, ...archivedOrders]) {
+      if (seen.has(o.id)) continue;
+      seen.add(o.id);
       if (isSameLocalDay(o.completedAt || o.createdAt, now)) {
         rev += o.total;
         count += 1;
       }
     }
     return { todayRevenue: rev, todayCompletedCount: count };
-  }, [completedOrders, hydrated, mountedAtMs]);
+  }, [archivedOrders, completedOrders, hydrated, mountedAtMs]);
 
   const nextOrderNumber = useMemo(
     () => formatOrderNumber(settings.nextOrderSequence),
@@ -745,22 +1604,30 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const value: CafeStoreContextValue = {
     hydrated,
     mountedAtMs,
+    businessDate,
     menuItems,
+    favourites,
     orders,
     pendingOrders,
     completedOrders,
+    archivedOrders,
     settings,
     todayRevenue,
     todayCompletedCount,
     nextOrderNumber,
     canInstallPwa: Boolean(installPrompt) && !isStandalone,
     isStandalone,
+    liveSyncStatus,
     promptInstallPwa,
+    syncNow,
     addMenuItem,
     updateMenuItem,
     deleteMenuItem,
     toggleItemAvailability,
     toggleItemFrequent,
+    addFavouriteCustomer,
+    updateFavouriteCustomer,
+    deleteFavouriteCustomer,
     createPendingOrder,
     updatePendingOrderItemQty,
     addMenuItemToPendingOrder,
@@ -770,6 +1637,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     retrySheetSync,
     syncAllPendingToSheet,
     fetchSheetLedger,
+    fetchArchiveLedger,
+    archiveFinishedMonthsNow,
     updateSettings,
     resetDemoMenu,
     importBackupData,
