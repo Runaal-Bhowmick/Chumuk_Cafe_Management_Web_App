@@ -14,6 +14,7 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { withBasePath } from "@/lib/basePath";
 import { useCafeStore } from "@/lib/store";
 
 const NAV_LINKS = [
@@ -62,13 +63,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setDrawerOpen = (open: boolean) =>
     setDrawerOpenPath(open ? pathname : null);
   const { settings, pendingOrders } = useCafeStore();
-  const activeLogoSrc = settings.logoImageUrl.trim() || "/logo.jpg";
+  const activeLogoSrc = withBasePath(settings.logoImageUrl.trim() || "/logo.jpg");
 
   // Register PWA Service Worker
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
-        .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .register(withBasePath("/sw.js"), {
+          scope: withBasePath("/"),
+          updateViaCache: "none",
+        })
         .catch(() => undefined);
     }
   }, []);

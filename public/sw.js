@@ -1,17 +1,19 @@
-const CACHE_NAME = "chumuk-cafe-pwa-v3";
+const CACHE_NAME = "chumuk-cafe-pwa-v4";
+const BASE_PATH = new URL(".", self.location.href).pathname.replace(/\/+$/, "");
+
 const APP_SHELL_URLS = [
-  "/",
-  "/new-order",
-  "/orders",
-  "/menu",
-  "/history",
-  "/analytics",
-  "/settings",
-  "/help",
-  "/logo.jpg",
-  "/manifest.webmanifest",
-  "/icons/icon-192x192.png",
-  "/icons/icon-512x512.png",
+  `${BASE_PATH}/`,
+  `${BASE_PATH}/new-order/`,
+  `${BASE_PATH}/orders/`,
+  `${BASE_PATH}/menu/`,
+  `${BASE_PATH}/history/`,
+  `${BASE_PATH}/analytics/`,
+  `${BASE_PATH}/settings/`,
+  `${BASE_PATH}/help/`,
+  `${BASE_PATH}/logo.jpg`,
+  `${BASE_PATH}/manifest.webmanifest`,
+  `${BASE_PATH}/icons/icon-192x192.png`,
+  `${BASE_PATH}/icons/icon-512x512.png`,
 ];
 
 self.addEventListener("install", (event) => {
@@ -61,7 +63,11 @@ self.addEventListener("fetch", (event) => {
         })
         .catch(async () => {
           const cached = await caches.match(request);
-          return cached || (await caches.match("/")) || Response.error();
+          return (
+            cached ||
+            (await caches.match(`${BASE_PATH}/`)) ||
+            Response.error()
+          );
         })
     );
     return;

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { withBasePath } from "@/lib/basePath";
 import { CafeStoreProvider } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
 
@@ -33,11 +34,23 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+      {
+        url: withBasePath("/icons/icon-192x192.png"),
+        sizes: "192x192",
+        type: "image/png",
+      },
+      {
+        url: withBasePath("/icons/icon-512x512.png"),
+        sizes: "512x512",
+        type: "image/png",
+      },
     ],
     apple: [
-      { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+      {
+        url: withBasePath("/icons/apple-touch-icon.png"),
+        sizes: "180x180",
+        type: "image/png",
+      },
     ],
   },
 };
