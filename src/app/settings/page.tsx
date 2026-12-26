@@ -1,0 +1,446 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Smartphone,
+  Upload,
+} from "lucide-react";
+import { formatOrderNumber } from "@/lib/format";
+import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
+import { useCafeStore } from "@/lib/store";
+
+interface SettingsDraft {
+  cafeName?: string;
+  logoText?: string;
+  logoImageUrl?: string;
+  currencySymbol?: string;
+  gstRate?: string;
+  defaultCountryCode?: string;
+  googleScriptUrl?: string;
+  nextOrderSequence?: string;
+}
+
+export default function SettingsPage() {
+  const {
+    settings,
+    updateSettings,
+    syncAllPendingToSheet,
+    canInstallPwa,
+    isStandalone,
+    promptInstallPwa,
+    exportBackupData,
+    importBackupData,
+    resetDemoMenu,
+  } = useCafeStore();
+
+  const [draft, setDraft] = useState<SettingsDraft>({});
+  const cafeName = draft.cafeName ?? settings.cafeName;
+  const logoText = draft.logoText ?? settings.logoText;
+  const logoImageUrl = draft.logoImageUrl ?? settings.logoImageUrl;
+  const currencySymbol = draft.currencySymbol ?? settings.currencySymbol;
+  const gstRate = draft.gstRate ?? String(settings.gstRate);
+  const defaultCountryCode =
+    draft.defaultCountryCode ?? settings.defaultCountryCode;
+  const googleScriptUrl = draft.googleScriptUrl ?? settings.googleScriptUrl;
+  const nextOrderSequence =
+    draft.nextOrderSequence ?? String(settings.nextOrderSequence);
+
+  const [savedBanner, setSavedBanner] = useState(false);
+  const [testingSheet, setTestingSheet] = useState(false);
+  const [sheetStatus, setSheetStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedGst = Math.max(0, Number(gstRate) || 0);
+    const parsedSeq = Math.max(1, Math.floor(Number(nextOrderSequence) || 1));
+
+    updateSettings({
+      cafeName: cafeName.trim() || "Chumuk Cafe",
+      logoText: logoText.trim() || "CHUMUK",
+      logoImageUrl: logoImageUrl.trim(),
+      currencySymbol: currencySymbol.trim() || "₹",
+      gstRate: parsedGst,
+      defaultCountryCode: defaultCountryCode.replace(/\D/g, "") || "91",
+      googleScriptUrl: googleScriptUrl.trim(),
+      nextOrderSequence: parsedSeq,
+    });
+    setDraft({});
+    setSavedBanner(true);
+    setTimeout(() => setSavedBanner(false), 3000);
+  };
+
+  const handleTestSheet = async () => {
+    setTestingSheet(true);
+    setSheetStatus(null);
+    try {
+      const res = await testSheetConnection(googleScriptUrl);
+      setSheetStatus(res);
+    } finally {
+      setTestingSheet(false);
+    }
+  };
+
+  const handleSyncPending = async () => {
+    setTestingSheet(true);
+    try {
+      const res = await syncAllPendingToSheet();
+      setSheetStatus({
+        ok: res.failed === 0,
+        message: `Synced ${res.synced} pending order(s)${
+          res.failed ? `, ${res.failed} failed` : ""
+        }.`,
+      });
+    } finally {
+      setTestingSheet(false);
+    }
+  };
+
+  const handleCopyScript = async () => {
+    await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
+    setCopiedScript(true);
+    setTimeout(() => setCopiedScript(false), 2500);
+  };
+
+  const handleExport = () => {
+    const data = exportBackupData();
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `chumuk-cafe-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const res = importBackupData(text);
+    setDraft({});
+    setBackupMessage(res.message);
+    e.target.value = "";
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#D4802A]">
+          Configuration &amp; Sync
+        </p>
+        <h1 className="text-2xl font-extrabold tracking-tight text-[#590505]">
+          Settings
+        </h1>
+      </div>
+
+      {savedBanner && (
+        <div className="flex items-center gap-2 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] px-4 py-3 text-sm font-bold text-[#590505]">
+          <CheckCircle2 className="h-4 w-4 text-[#0B5C45]" />
+          <span>Settings saved cleanly.</span>
+        </div>
+      )}
+
+      {/* PWA Install Card */}
+      <section className="flex flex-col gap-3 rounded-3xl border border-[#590505] bg-[#3B0202] p-5 text-[#FBE5C8] shadow-soft sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#D4802A]/40 bg-[#590505]">
+            <Smartphone className="h-5 w-5 text-[#D4802A]" />
+          </span>
+          <div>
+            <h2 className="text-base font-extrabold">PWA App Installation</h2>
+            <p className="mt-0.5 text-xs text-[#FBE5C8]/80">
+              {isStandalone
+                ? "Running as an installed standalone PWA."
+                : canInstallPwa
+                ? "Ready to install directly to your home screen or desktop."
+                : "Use your browser menu (Install App / Add to Home Screen) to install offline."}
+            </p>
+          </div>
+        </div>
+        {canInstallPwa && (
+          <button
+            type="button"
+            onClick={() => promptInstallPwa()}
+            className="shrink-0 rounded-xl bg-[#D4802A] px-4 py-2.5 text-xs font-extrabold text-[#3B0202] hover:bg-[#E39543]"
+          >
+            Install PWA App
+          </button>
+        )}
+      </section>
+
+      <form onSubmit={handleSave} className="space-y-6">
+        {/* Brand & Header Logo Placeholder */}
+        <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
+          <h2 className="text-base font-extrabold text-[#590505]">
+            Cafe Branding &amp; Header Logo
+          </h2>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Cafe Name (WhatsApp &amp; Invoice Header)
+              </label>
+              <input
+                type="text"
+                value={cafeName}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, cafeName: e.target.value }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Header Logo Placeholder Text
+              </label>
+              <input
+                type="text"
+                value={logoText}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, logoText: e.target.value }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+              Logo Image Path or URL
+            </label>
+            <input
+              type="text"
+              value={logoImageUrl}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, logoImageUrl: e.target.value }))
+              }
+              placeholder="/logo.jpg (leave blank to use default /logo.jpg)"
+              className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+            />
+          </div>
+        </section>
+
+        {/* Billing, GST & Continuous Order ID */}
+        <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
+          <h2 className="text-base font-extrabold text-[#590505]">
+            Billing, GST &amp; Continuous Order ID
+          </h2>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Currency Symbol
+              </label>
+              <input
+                type="text"
+                value={currencySymbol}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, currencySymbol: e.target.value }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Default GST (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={gstRate}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, gstRate: e.target.value }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                WhatsApp Country Code
+              </label>
+              <input
+                type="text"
+                value={defaultCountryCode}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    defaultCountryCode: e.target.value,
+                  }))
+                }
+                placeholder="91"
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Next Continuous Order #
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={nextOrderSequence}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    nextOrderSequence: e.target.value,
+                  }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
+              />
+              <p className="mt-1 font-mono text-[11px] text-[#6E4B43]">
+                Preview: #{formatOrderNumber(Number(nextOrderSequence) || 1)}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Google Sheets Backend Ledger Integration */}
+        <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
+          <div>
+            <h2 className="text-base font-extrabold text-[#590505]">
+              Google Sheets Backend Ledger (Phase 7 &amp; 8)
+            </h2>
+            <p className="mt-1 text-xs text-[#6E4B43]">
+              Paste your deployed Google Apps Script Web App URL to automatically
+              log completed orders and pull sales analytics.
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+              Google Apps Script Web App URL
+            </label>
+            <input
+              type="url"
+              value={googleScriptUrl}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, googleScriptUrl: e.target.value }))
+              }
+              placeholder="https://script.google.com/macros/s/.../exec"
+              className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              disabled={testingSheet}
+              onClick={handleTestSheet}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2]"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${testingSheet ? "animate-spin" : ""}`}
+              />
+              <span>Test Connection</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={testingSheet || !googleScriptUrl.trim()}
+              onClick={handleSyncPending}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2] disabled:opacity-40"
+            >
+              <span>Sync Unsynced Orders</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyScript}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4802A]/50 bg-[#FDECD7] px-3.5 py-2 text-xs font-bold text-[#590505]"
+            >
+              {copiedScript ? (
+                <Check className="h-3.5 w-3.5 text-[#0B5C45]" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-[#D4802A]" />
+              )}
+              <span>
+                {copiedScript ? "Copied Code.gs" : "Copy Code.gs Script"}
+              </span>
+            </button>
+          </div>
+
+          {sheetStatus && (
+            <p
+              className={`rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                sheetStatus.ok
+                  ? "border-[#10B981]/40 bg-[#E8F6EF] text-[#0B5C45]"
+                  : "border-[#EF4444]/30 bg-[#FEE2E2] text-[#B91C1C]"
+              }`}
+            >
+              {sheetStatus.message}
+            </p>
+          )}
+        </section>
+
+        <button
+          type="submit"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-6 py-3.5 text-sm font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202]"
+        >
+          <Save className="h-4 w-4 text-[#D4802A]" />
+          <span>Save Settings</span>
+        </button>
+      </form>
+
+      {/* Local Data Backup */}
+      <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
+        <h2 className="text-base font-extrabold text-[#590505]">
+          Local Backup &amp; Starter Menu
+        </h2>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={handleExport}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export JSON Backup</span>
+          </button>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2]">
+            <Upload className="h-3.5 w-3.5" />
+            <span>Import JSON Backup</span>
+            <input
+              type="file"
+              accept="application/json"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetDemoMenu();
+              setBackupMessage("Starter menu restored.");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#6E4B43] hover:text-[#590505]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Restore Starter Menu</span>
+          </button>
+        </div>
+        {backupMessage && (
+          <p className="text-xs font-bold text-[#0B5C45]">{backupMessage}</p>
+        )}
+      </section>
+    </div>
+  );
+}

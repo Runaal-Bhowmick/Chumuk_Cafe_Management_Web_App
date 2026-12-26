@@ -1,0 +1,280 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  MessageCircle,
+  ReceiptText,
+  X,
+} from "lucide-react";
+import {
+  buildWhatsAppInvoiceMessage,
+  buildWhatsAppLink,
+  calculateOrderTotals,
+  formatCurrency,
+  formatDisplayDateTime,
+} from "@/lib/format";
+import { useCafeStore } from "@/lib/store";
+import type { Order } from "@/lib/types";
+
+interface InvoiceModalProps {
+  order: Order | null;
+  onClose: () => void;
+  onMarkedPaid?: (completedOrder: Order) => void;
+}
+
+export function InvoiceModal({
+  order,
+  onClose,
+  onMarkedPaid,
+}: InvoiceModalProps) {
+  const { settings, markOrderAsPaid } = useCafeStore();
+  const [submitting, setSubmitting] = useState(false);
+
+  // Recalculate using active settings GST if order is still pending
+  const effectiveOrder = useMemo(() => {
+    if (!order) return null;
+    if (order.status === "completed") return order;
+    const totals = calculateOrderTotals(order.items, settings.gstRate);
+    return {
+      ...order,
+      ...totals,
+    };
+  }, [order, settings.gstRate]);
+
+  const whatsappMessage = useMemo(() => {
+    if (!effectiveOrder) return "";
+    return buildWhatsAppInvoiceMessage(effectiveOrder, settings);
+  }, [effectiveOrder, settings]);
+
+  const whatsappUrl = useMemo(() => {
+    if (!effectiveOrder) return "";
+    return buildWhatsAppLink(
+      effectiveOrder.whatsappNumber,
+      whatsappMessage,
+      settings.defaultCountryCode
+    );
+  }, [effectiveOrder, whatsappMessage, settings.defaultCountryCode]);
+
+  if (!effectiveOrder) return null;
+
+  const handleMarkPaid = async () => {
+    setSubmitting(true);
+    try {
+      const completed = await markOrderAsPaid(effectiveOrder.id);
+      if (completed && onMarkedPaid) {
+        onMarkedPaid(completed);
+      }
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#3B0202]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Invoice for Order #${effectiveOrder.orderNumber}`}
+    >
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-xl sm:rounded-3xl">
+        {/* Modal Header */}
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E5D1C1] bg-[#590505] px-5 py-4 text-[#FBE5C8]">
+          <div className="flex items-center gap-2.5">
+            <ReceiptText className="h-5 w-5 text-[#D4802A]" />
+            <div>
+              <h2 className="text-base font-extrabold">
+                Digital Invoice #{effectiveOrder.orderNumber}
+              </h2>
+              <p className="font-mono text-[11px] text-[#FBE5C8]/80">
+                {formatDisplayDateTime(
+                  effectiveOrder.completedAt || effectiveOrder.createdAt
+                )}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close invoice popup"
+            className="rounded-xl border border-white/15 p-2 text-[#FBE5C8] hover:bg-white/10"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4 p-5">
+          {/* Customer & Payment Details */}
+          <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E5D1C1] bg-[#FBEADB] p-3.5 text-xs">
+            <div>
+              <p className="font-mono uppercase tracking-wider text-[#6E4B43]">
+                Customer
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-[#2D0A0A]">
+                {effectiveOrder.customerName}
+              </p>
+            </div>
+            <div>
+              <p className="font-mono uppercase tracking-wider text-[#6E4B43]">
+                WhatsApp
+              </p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-[#2D0A0A]">
+                {effectiveOrder.whatsappNumber}
+              </p>
+            </div>
+            <div>
+              <p className="font-mono uppercase tracking-wider text-[#6E4B43]">
+                Payment Mode
+              </p>
+              <span className="mt-1 inline-block rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-xs font-bold text-[#590505]">
+                {effectiveOrder.paymentMethod}
+              </span>
+            </div>
+            <div>
+              <p className="font-mono uppercase tracking-wider text-[#6E4B43]">
+                Status
+              </p>
+              <span
+                className={`mt-1 inline-block rounded-full px-2.5 py-0.5 font-mono text-xs font-bold ${
+                  effectiveOrder.status === "completed"
+                    ? "bg-[#E8F6EF] text-[#0B5C45]"
+                    : "bg-[#FEF3C7] text-[#92400E]"
+                }`}
+              >
+                {effectiveOrder.status === "completed"
+                  ? "Completed Payment"
+                  : "Pending Payment"}
+              </span>
+            </div>
+          </div>
+
+          {/* Itemized Bill & GST */}
+          <div className="overflow-hidden rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2]">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E5D1C1] bg-[#FBEADB] font-mono uppercase tracking-wider text-[#6E4B43]">
+                <tr>
+                  <th className="px-3.5 py-2.5">Item</th>
+                  <th className="px-2 py-2.5 text-center">Qty</th>
+                  <th className="px-3.5 py-2.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5D1C1]/70">
+                {effectiveOrder.items.map((item) => (
+                  <tr key={item.menuItemId}>
+                    <td className="px-3.5 py-2.5">
+                      <p className="font-bold text-[#2D0A0A]">{item.name}</p>
+                      <p className="font-mono text-[11px] text-[#6E4B43]">
+                        {formatCurrency(
+                          item.unitPrice,
+                          settings.currencySymbol,
+                          true
+                        )}{" "}
+                        each
+                      </p>
+                    </td>
+                    <td className="px-2 py-2.5 text-center font-mono font-bold text-[#2D0A0A]">
+                      {item.quantity}
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right font-mono font-bold text-[#2D0A0A]">
+                      {formatCurrency(
+                        item.unitPrice * item.quantity,
+                        settings.currencySymbol,
+                        true
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="space-y-1.5 border-t border-[#E5D1C1] bg-[#FBEADB]/70 px-3.5 py-3 text-sm">
+              <div className="flex justify-between text-[#6E4B43]">
+                <span>Subtotal</span>
+                <span className="font-mono font-semibold text-[#2D0A0A]">
+                  {formatCurrency(
+                    effectiveOrder.subtotal,
+                    settings.currencySymbol,
+                    true
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between text-[#6E4B43]">
+                <span>GST ({effectiveOrder.gstRate}%)</span>
+                <span className="font-mono font-semibold text-[#2D0A0A]">
+                  {formatCurrency(
+                    effectiveOrder.gstAmount,
+                    settings.currencySymbol,
+                    true
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-[#E5D1C1] pt-2 text-base font-extrabold text-[#590505]">
+                <span>Grand Total</span>
+                <span className="font-mono">
+                  {formatCurrency(
+                    effectiveOrder.total,
+                    settings.currencySymbol,
+                    true
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Pre-formatted WhatsApp Message Preview */}
+          <div className="space-y-1.5">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
+              WhatsApp Billing Message Preview
+            </p>
+            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#E5D1C1] bg-[#FBEADB] p-3 font-mono text-[11px] leading-relaxed text-[#2D0A0A]">
+              {whatsappMessage}
+            </pre>
+          </div>
+
+          {/* Phase 5 & Phase 6 Action Buttons */}
+          <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+            {whatsappUrl ? (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#0B5C45] bg-[#E8F6EF] px-4 py-3 text-sm font-extrabold text-[#590505] transition-colors hover:bg-[#D5EFE2]"
+              >
+                <MessageCircle className="h-4 w-4 text-[#0B5C45]" />
+                <span>Send via WhatsApp</span>
+                <ExternalLink className="h-3.5 w-3.5 opacity-70" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#E5D1C1] bg-[#F2DFCF] px-4 py-3 text-sm font-bold text-[#96736A]"
+              >
+                Invalid WhatsApp Number
+              </button>
+            )}
+
+            {effectiveOrder.status === "pending" && (
+              <button
+                type="button"
+                disabled={submitting || effectiveOrder.items.length === 0}
+                onClick={handleMarkPaid}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#590505] px-4 py-3 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-50"
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-[#D4802A]" />
+                )}
+                <span>Mark as Paid</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

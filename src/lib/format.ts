@@ -1,0 +1,109 @@
+import type { AppSettings, Order, OrderItem } from "./types";
+
+export function roundMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function formatCurrency(amount: number, symbol = "₹", alwaysShowDecimals = false): string {
+  const safe = Number.isFinite(amount) ? roundMoney(amount) : 0;
+  const hasFraction = Math.abs(safe - Math.round(safe)) > 0.001;
+  const formatted = new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: alwaysShowDecimals || hasFraction ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(safe);
+  return `${symbol}${formatted}`;
+}
+
+export function formatOrderNumber(seq: number): string {
+  const safeSeq = Math.max(1, Math.floor(Number.isFinite(seq) ? seq : 1));
+  return String(safeSeq).padStart(6, "0");
+}
+
+export function calculateOrderTotals(items: OrderItem[], gstRate: number) {
+  const subtotal = roundMoney(
+    items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+  );
+  const safeRate = Math.max(0, Number.isFinite(gstRate) ? gstRate : 0);
+  const gstAmount = roundMoney((subtotal * safeRate) / 100);
+  const total = roundMoney(subtotal + gstAmount);
+  return { subtotal, gstRate: safeRate, gstAmount, total };
+}
+
+export function normalizeWhatsAppNumber(raw: string, defaultCountryCode = "91"): string {
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return "";
+  const cleanCode = defaultCountryCode.replace(/\D/g, "") || "91";
+  if (digits.length === 10) {
+    return `${cleanCode}${digits}`;
+  }
+  if (digits.startsWith("0") && digits.length === 11) {
+    return `${cleanCode}${digits.slice(1)}`;
+  }
+  return digits;
+}
+
+export function formatDisplayDateTime(isoString?: string): string {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return isoString;
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+export function isSameLocalDay(isoString: string | undefined, referenceDate: Date): boolean {
+  if (!isoString) return false;
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return false;
+  return (
+    d.getFullYear() === referenceDate.getFullYear() &&
+    d.getMonth() === referenceDate.getMonth() &&
+    d.getDate() === referenceDate.getDate()
+  );
+}
+
+export function buildWhatsAppInvoiceMessage(order: Order, settings: AppSettings): string {
+  const sym = settings.currencySymbol || "₹";
+  const lines: string[] = [
+    `*${settings.cafeName || "Chumuk Cafe"}*`,
+    `Digital Bill / Invoice`,
+    `----------------------------`,
+    `Order No: #${order.orderNumber}`,
+    `Date: ${formatDisplayDateTime(order.completedAt || order.createdAt)}`,
+    `Customer: ${order.customerName}`,
+    `Payment Mode: ${order.paymentMethod}`,
+    `----------------------------`,
+    `*Items:*`,
+  ];
+
+  for (const item of order.items) {
+    const lineTotal = roundMoney(item.unitPrice * item.quantity);
+    lines.push(
+      `• ${item.name} × ${item.quantity} = ${formatCurrency(lineTotal, sym, true)}`
+    );
+  }
+
+  lines.push(`----------------------------`);
+  lines.push(`Subtotal: ${formatCurrency(order.subtotal, sym, true)}`);
+  lines.push(`GST (${order.gstRate}%): ${formatCurrency(order.gstAmount, sym, true)}`);
+  lines.push(`*Grand Total: ${formatCurrency(order.total, sym, true)}*`);
+  lines.push(`----------------------------`);
+  lines.push(`Thank you for visiting ${settings.cafeName || "Chumuk Cafe"}!`);
+
+  return lines.join("\n");
+}
+
+export function buildWhatsAppLink(
+  rawPhone: string,
+  message: string,
+  defaultCountryCode = "91"
+): string {
+  const normalized = normalizeWhatsAppNumber(rawPhone, defaultCountryCode);
+  if (!normalized) return "";
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+}

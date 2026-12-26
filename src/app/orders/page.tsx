@@ -1,0 +1,570 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  CloudCheck,
+  CloudOff,
+  Minus,
+  Plus,
+  PlusCircle,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { InvoiceModal } from "@/components/InvoiceModal";
+import { PaymentMethodCheckboxes } from "@/components/PaymentMethodCheckboxes";
+import { formatCurrency, formatDisplayDateTime } from "@/lib/format";
+import { useCafeStore } from "@/lib/store";
+import type { Order } from "@/lib/types";
+
+type OrdersTab = "pending" | "completed";
+
+export default function OrdersAndBillingPage() {
+  const {
+    pendingOrders,
+    completedOrders,
+    menuItems,
+    settings,
+    updatePendingOrderItemQty,
+    addMenuItemToPendingOrder,
+    removeItemFromPendingOrder,
+    updatePendingOrderPaymentMethod,
+    retrySheetSync,
+  } = useCafeStore();
+
+  const [activeTab, setActiveTab] = useState<OrdersTab>("pending");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [addItemSearch, setAddItemSearch] = useState("");
+  const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
+  const [paidToast, setPaidToast] = useState<Order | null>(null);
+
+  const availableMenuItems = useMemo(
+    () => menuItems.filter((item) => item.available),
+    [menuItems]
+  );
+
+  const filteredAddItems = useMemo(() => {
+    const q = addItemSearch.trim().toLowerCase();
+    if (!q) return availableMenuItems;
+    return availableMenuItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+    );
+  }, [addItemSearch, availableMenuItems]);
+
+  const filteredPending = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return pendingOrders;
+    return pendingOrders.filter(
+      (o) =>
+        o.customerName.toLowerCase().includes(q) ||
+        o.whatsappNumber.toLowerCase().includes(q) ||
+        o.orderNumber.toLowerCase().includes(q)
+    );
+  }, [pendingOrders, searchQuery]);
+
+  const filteredCompleted = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return completedOrders;
+    return completedOrders.filter(
+      (o) =>
+        o.customerName.toLowerCase().includes(q) ||
+        o.whatsappNumber.toLowerCase().includes(q) ||
+        o.orderNumber.toLowerCase().includes(q)
+    );
+  }, [completedOrders, searchQuery]);
+
+  const activeInvoiceOrder = useMemo(() => {
+    if (!invoiceOrderId) return null;
+    return (
+      pendingOrders.find((o) => o.id === invoiceOrderId) ||
+      completedOrders.find((o) => o.id === invoiceOrderId) ||
+      null
+    );
+  }, [completedOrders, invoiceOrderId, pendingOrders]);
+
+  const toggleExpand = (orderId: string) => {
+    setExpandedOrderId((curr) => (curr === orderId ? null : orderId));
+    setAddItemSearch("");
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#D4802A]">
+            Active Queue &amp; Checkout
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#590505]">
+            Orders &amp; Billing
+          </h1>
+        </div>
+        <Link
+          href="/new-order"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202]"
+        >
+          <PlusCircle className="h-4 w-4 text-[#D4802A]" />
+          <span>New Order</span>
+        </Link>
+      </div>
+
+      {/* Paid confirmation toast */}
+      {paidToast && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] p-4">
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2 className="h-5 w-5 text-[#0B5C45]" />
+            <div>
+              <p className="text-sm font-extrabold text-[#590505]">
+                Order #{paidToast.orderNumber} marked Paid &amp; moved to Completed
+              </p>
+              <p className="text-xs text-[#0B5C45]">
+                {paidToast.customerName} •{" "}
+                {formatCurrency(paidToast.total, settings.currencySymbol, true)}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("completed");
+              setPaidToast(null);
+            }}
+            className="rounded-lg bg-[#590505] px-3 py-1.5 text-xs font-bold text-[#FBE5C8]"
+          >
+            View Completed Tab
+          </button>
+        </div>
+      )}
+
+      {/* Tabs: Pending Payment | Completed Payment */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-[#E5D1C1] bg-[#F2DFCF] p-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveTab("pending")}
+          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+            activeTab === "pending"
+              ? "bg-[#590505] text-[#FBE5C8] shadow-soft"
+              : "text-[#6E4B43] hover:text-[#2D0A0A]"
+          }`}
+        >
+          <Clock className="h-4 w-4" />
+          <span>Pending Payment</span>
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-xs ${
+              activeTab === "pending"
+                ? "bg-[#D4802A] text-[#3B0202]"
+                : "bg-[#FFF9F2] text-[#590505]"
+            }`}
+          >
+            {pendingOrders.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("completed")}
+          className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+            activeTab === "completed"
+              ? "bg-[#590505] text-[#FBE5C8] shadow-soft"
+              : "text-[#6E4B43] hover:text-[#2D0A0A]"
+          }`}
+        >
+          <CheckCircle2 className="h-4 w-4" />
+          <span>Completed Payment</span>
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-xs ${
+              activeTab === "completed"
+                ? "bg-[#D4802A] text-[#3B0202]"
+                : "bg-[#FFF9F2] text-[#590505]"
+            }`}
+          >
+            {completedOrders.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Search bar by Customer Name or WhatsApp Number */}
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E4B43]" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search by customer name, WhatsApp number, or order #..."
+          aria-label="Search orders by customer name or WhatsApp number"
+          className="w-full rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] py-3 pl-11 pr-4 text-sm font-medium text-[#2D0A0A] placeholder:text-[#96736A] shadow-soft focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+        />
+      </div>
+
+      {/* Pending Payment Tab */}
+      {activeTab === "pending" && (
+        <div className="space-y-3.5">
+          {filteredPending.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#E5D1C1] bg-[#FFF9F2] p-8 text-center">
+              <p className="text-sm font-bold text-[#2D0A0A]">
+                {searchQuery.trim()
+                  ? "No pending orders match that name or WhatsApp number."
+                  : "No pending orders in the queue."}
+              </p>
+              <Link
+                href="/new-order"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2 text-xs font-extrabold text-[#FBE5C8]"
+              >
+                <Plus className="h-3.5 w-3.5 text-[#D4802A]" />
+                <span>Start New Order</span>
+              </Link>
+            </div>
+          ) : (
+            filteredPending.map((order) => {
+              const isExpanded = expandedOrderId === order.id;
+              return (
+                <div
+                  key={order.id}
+                  className={`overflow-hidden rounded-2xl border transition-all shadow-soft ${
+                    isExpanded
+                      ? "border-[#590505] bg-[#FFF9F2]"
+                      : "border-[#E5D1C1] bg-[#FFF9F2]"
+                  }`}
+                >
+                  {/* Tap-to-Expand Order Card Header */}
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand(order.id)}
+                    aria-expanded={isExpanded}
+                    className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-[#FBEADB]/60"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full border border-[#D4802A]/50 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-xs font-extrabold text-[#590505]">
+                          #{order.orderNumber}
+                        </span>
+                        <h2 className="text-base font-extrabold text-[#2D0A0A] truncate">
+                          {order.customerName}
+                        </h2>
+                        <span className="rounded-full bg-[#E8F6EF] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#0B5C45]">
+                          {order.paymentMethod}
+                        </span>
+                      </div>
+                      <p className="font-mono text-xs text-[#6E4B43]">
+                        WA: {order.whatsappNumber} •{" "}
+                        {order.items.reduce((s, i) => s + i.quantity, 0)} items
+                        {" • "}
+                        {formatDisplayDateTime(order.createdAt)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <p className="font-mono text-lg font-extrabold text-[#590505]">
+                          {formatCurrency(
+                            order.subtotal,
+                            settings.currencySymbol
+                          )}
+                        </p>
+                        <p className="text-[11px] font-semibold text-[#6E4B43]">
+                          {isExpanded ? "Editing" : "Tap to edit"}
+                        </p>
+                      </div>
+                      {isExpanded ? (
+                        <ChevronUp className="h-5 w-5 text-[#590505]" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 text-[#6E4B43]" />
+                      )}
+                    </div>
+                  </button>
+
+                  {/* Expanded Live Order Editing Controls */}
+                  {isExpanded && (
+                    <div className="space-y-4 border-t border-[#E5D1C1] bg-[#FBEADB]/60 p-4">
+                      {/* Existing Items with +, -, Delete */}
+                      <div className="space-y-2">
+                        <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
+                          Live Order Items
+                        </p>
+                        {order.items.length === 0 ? (
+                          <p className="rounded-xl border border-dashed border-[#EF4444]/40 bg-[#FEE2E2]/40 p-3 text-xs font-semibold text-[#B91C1C]">
+                            All items removed. Add at least one item below before
+                            billing.
+                          </p>
+                        ) : (
+                          order.items.map((item) => (
+                            <div
+                              key={item.menuItemId}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2.5"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-bold text-[#2D0A0A] truncate">
+                                  {item.name}
+                                </p>
+                                <p className="font-mono text-xs text-[#6E4B43]">
+                                  {formatCurrency(
+                                    item.unitPrice,
+                                    settings.currencySymbol
+                                  )}{" "}
+                                  × {item.quantity} ={" "}
+                                  <span className="font-bold text-[#590505]">
+                                    {formatCurrency(
+                                      item.unitPrice * item.quantity,
+                                      settings.currencySymbol
+                                    )}
+                                  </span>
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updatePendingOrderItemQty(
+                                      order.id,
+                                      item.menuItemId,
+                                      -1
+                                    )
+                                  }
+                                  aria-label={`Decrease ${item.name}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] hover:bg-[#F2DFCF]"
+                                >
+                                  <Minus className="h-3.5 w-3.5" />
+                                </button>
+                                <span className="min-w-6 text-center font-mono text-sm font-extrabold">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updatePendingOrderItemQty(
+                                      order.id,
+                                      item.menuItemId,
+                                      1
+                                    )
+                                  }
+                                  aria-label={`Increase ${item.name}`}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#590505] text-[#FBE5C8] hover:bg-[#3B0202]"
+                                >
+                                  <Plus className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    removeItemFromPendingOrder(
+                                      order.id,
+                                      item.menuItemId
+                                    )
+                                  }
+                                  aria-label={`Delete ${item.name}`}
+                                  className="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EF4444]/30 bg-[#FEE2E2]/70 text-[#B91C1C] hover:bg-[#FEE2E2]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      {/* Add Another New Item on the Spot */}
+                      <div className="space-y-2 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] p-3">
+                        <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#590505]">
+                          Add Another Item on the Spot
+                        </p>
+                        <input
+                          type="search"
+                          value={addItemSearch}
+                          onChange={(e) => setAddItemSearch(e.target.value)}
+                          placeholder="Search available items to add..."
+                          className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                        />
+                        <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-1">
+                          {filteredAddItems.length === 0 ? (
+                            <p className="text-xs text-[#6E4B43]">
+                              No available matching items.
+                            </p>
+                          ) : (
+                            filteredAddItems.map((m) => (
+                              <button
+                                key={m.id}
+                                type="button"
+                                onClick={() =>
+                                  addMenuItemToPendingOrder(order.id, m)
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-2.5 py-1.5 text-xs font-bold text-[#590505] hover:border-[#590505] hover:bg-[#F8ECE2]"
+                              >
+                                <Plus className="h-3 w-3 text-[#0B5C45]" />
+                                <span>{m.name}</span>
+                                <span className="font-mono text-[11px] text-[#6E4B43]">
+                                  {formatCurrency(
+                                    m.price,
+                                    settings.currencySymbol
+                                  )}
+                                </span>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Update Payment Method */}
+                      <div className="space-y-1.5">
+                        <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
+                          Payment Method
+                        </p>
+                        <PaymentMethodCheckboxes
+                          value={order.paymentMethod}
+                          onChange={(method) =>
+                            updatePendingOrderPaymentMethod(order.id, method)
+                          }
+                          namePrefix={`edit-${order.id}`}
+                        />
+                      </div>
+
+                      {/* Live Subtotal & GST Preview */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F2DFCF] px-3.5 py-2.5 text-xs">
+                        <span className="font-semibold text-[#2D0A0A]">
+                          Live Subtotal:{" "}
+                          <strong className="font-mono">
+                            {formatCurrency(
+                              order.subtotal,
+                              settings.currencySymbol,
+                              true
+                            )}
+                          </strong>
+                        </span>
+                        <span className="font-semibold text-[#6E4B43]">
+                          GST ({settings.gstRate}%):{" "}
+                          <strong className="font-mono text-[#2D0A0A]">
+                            {formatCurrency(
+                              (order.subtotal * settings.gstRate) / 100,
+                              settings.currencySymbol,
+                              true
+                            )}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Footer Action: Complete Payment */}
+                  <div className="flex items-center justify-between border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3">
+                    <span className="text-xs font-medium text-[#6E4B43]">
+                      {order.items
+                        .slice(0, 3)
+                        .map((i) => `${i.name}×${i.quantity}`)
+                        .join(", ")}
+                      {order.items.length > 3 ? "..." : ""}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={order.items.length === 0}
+                      onClick={() => setInvoiceOrderId(order.id)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-40"
+                    >
+                      <ReceiptText className="h-4 w-4 text-[#D4802A]" />
+                      <span>Complete Payment</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* Completed Payment Tab */}
+      {activeTab === "completed" && (
+        <div className="space-y-3">
+          {filteredCompleted.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#E5D1C1] bg-[#FFF9F2] p-8 text-center">
+              <p className="text-sm font-bold text-[#2D0A0A]">
+                No completed payments yet.
+              </p>
+              <p className="mt-1 text-xs text-[#6E4B43]">
+                Orders marked as paid move here automatically.
+              </p>
+            </div>
+          ) : (
+            filteredCompleted.map((order) => (
+              <div
+                key={order.id}
+                className="flex flex-col gap-3 rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#590505] px-2.5 py-0.5 font-mono text-xs font-bold text-[#FBE5C8]">
+                      #{order.orderNumber}
+                    </span>
+                    <h3 className="text-base font-extrabold text-[#2D0A0A]">
+                      {order.customerName}
+                    </h3>
+                    <span className="rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
+                      {order.paymentMethod}
+                    </span>
+                    {order.sheetSyncStatus === "synced" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F6EF] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0B5C45]">
+                        <CloudCheck className="h-3 w-3" />
+                        Sheet Synced
+                      </span>
+                    )}
+                    {order.sheetSyncStatus === "pending" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#92400E]">
+                        <RefreshCw className="h-3 w-3 animate-spin" />
+                        Syncing...
+                      </span>
+                    )}
+                    {order.sheetSyncStatus === "failed" && (
+                      <button
+                        type="button"
+                        onClick={() => retrySheetSync(order.id)}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 font-mono text-[11px] font-bold text-[#B91C1C] hover:bg-[#FECACA]"
+                      >
+                        <CloudOff className="h-3 w-3" />
+                        Retry Sync
+                      </button>
+                    )}
+                  </div>
+                  <p className="font-mono text-xs text-[#6E4B43]">
+                    WA: {order.whatsappNumber} •{" "}
+                    {formatDisplayDateTime(order.completedAt || order.createdAt)}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <div className="text-left sm:text-right">
+                    <p className="font-mono text-lg font-extrabold text-[#590505]">
+                      {formatCurrency(order.total, settings.currencySymbol, true)}
+                    </p>
+                    <p className="font-mono text-[11px] text-[#6E4B43]">
+                      GST {order.gstRate}% included
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setInvoiceOrderId(order.id)}
+                    className="rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2]"
+                  >
+                    View Invoice
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Phase 5 & 6 Digital Invoice + WhatsApp + Mark as Paid Modal */}
+      <InvoiceModal
+        order={activeInvoiceOrder}
+        onClose={() => setInvoiceOrderId(null)}
+        onMarkedPaid={(completedOrder) => setPaidToast(completedOrder)}
+      />
+    </div>
+  );
+}
