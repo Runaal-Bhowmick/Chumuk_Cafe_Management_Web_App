@@ -108,23 +108,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Menu className="h-5 w-5" />
           </button>
 
-          {/* Center: Chumuk Cafe Logo */}
+          {/* Center: Chumuk Cafe Logo (Logo-only by default, optional text via Settings) */}
           <Link
             href="/"
             className="flex items-center justify-center px-2"
             aria-label={settings.cafeName}
           >
-            <div className="flex items-center gap-2.5 rounded-full border border-[#E5D1C1] bg-[#FFF9F2] px-2.5 py-1 shadow-soft">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+            {settings.showHeaderLogoText ? (
+              <div className="flex items-center gap-2.5 rounded-full border border-[#E5D1C1] bg-[#FFF9F2] px-2.5 py-1 shadow-soft">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={activeLogoSrc}
+                  alt={settings.cafeName}
+                  className="h-9 w-9 rounded-full border border-[#D4802A]/60 object-cover"
+                />
+                <span className="pr-1 text-sm font-extrabold tracking-tight text-[#590505] sm:text-base">
+                  {settings.logoText || settings.cafeName}
+                </span>
+              </div>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={activeLogoSrc}
                 alt={settings.cafeName}
-                className="h-9 w-9 rounded-full border border-[#D4802A]/60 object-cover"
+                className="h-11 w-11 rounded-full border-2 border-[#D4802A]/75 object-cover shadow-soft"
               />
-              <span className="pr-1 text-sm font-extrabold tracking-tight text-[#590505] sm:text-base">
-                {settings.logoText || settings.cafeName}
-              </span>
-            </div>
+            )}
           </Link>
 
           {/* Right: Permanent Home Button */}

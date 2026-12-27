@@ -59,6 +59,7 @@ export interface AppSettings {
   cafeName: string;
   logoText: string;
   logoImageUrl: string;
+  showHeaderLogoText?: boolean;
   currencySymbol: string;
   gstRate: number;
   defaultCountryCode: string;

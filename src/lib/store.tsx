@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cafeName: "Chumuk Cafe",
   logoText: "CHUMUK",
   logoImageUrl: "/logo.jpg",
+  showHeaderLogoText: false,
   currencySymbol: "₹",
   gstRate: 0,
   defaultCountryCode: "91",
@@ -757,6 +758,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 remote.config.logoImageUrl !== undefined
                   ? remote.config.logoImageUrl
                   : nextSettings.logoImageUrl,
+              showHeaderLogoText:
+                remote.config.showHeaderLogoText !== undefined
+                  ? remote.config.showHeaderLogoText
+                  : nextSettings.showHeaderLogoText,
               currencySymbol:
                 remote.config.currencySymbol ?? nextSettings.currencySymbol,
               gstRate:

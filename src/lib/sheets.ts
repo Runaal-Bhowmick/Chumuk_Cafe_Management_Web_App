@@ -123,6 +123,7 @@ export async function syncSettingsToSheet(
       cafeName: settings.cafeName,
       logoText: settings.logoText,
       logoImageUrl: settings.logoImageUrl,
+      showHeaderLogoText: Boolean(settings.showHeaderLogoText),
       currencySymbol: settings.currencySymbol,
       gstRate: settings.gstRate,
       defaultCountryCode: settings.defaultCountryCode,

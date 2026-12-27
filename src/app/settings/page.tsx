@@ -22,6 +22,7 @@ interface SettingsDraft {
   cafeName?: string;
   logoText?: string;
   logoImageUrl?: string;
+  showHeaderLogoText?: boolean;
   currencySymbol?: string;
   gstRate?: string;
   defaultCountryCode?: string;
@@ -50,6 +51,8 @@ export default function SettingsPage() {
   const cafeName = draft.cafeName ?? settings.cafeName;
   const logoText = draft.logoText ?? settings.logoText;
   const logoImageUrl = draft.logoImageUrl ?? settings.logoImageUrl;
+  const showHeaderLogoText =
+    draft.showHeaderLogoText ?? Boolean(settings.showHeaderLogoText);
   const currencySymbol = draft.currencySymbol ?? settings.currencySymbol;
   const gstRate = draft.gstRate ?? String(settings.gstRate);
   const defaultCountryCode =
@@ -79,6 +82,7 @@ export default function SettingsPage() {
       cafeName: cafeName.trim() || "Chumuk Cafe",
       logoText: logoText.trim() || "CHUMUK",
       logoImageUrl: logoImageUrl.trim(),
+      showHeaderLogoText,
       currencySymbol: currencySymbol.trim() || "₹",
       gstRate: parsedGst,
       defaultCountryCode: defaultCountryCode.replace(/\D/g, "") || "91",
@@ -285,6 +289,23 @@ export default function SettingsPage() {
               className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
             />
           </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB]/70 px-3.5 py-2.5 text-xs font-bold text-[#2D0A0A]">
+            <input
+              type="checkbox"
+              checked={showHeaderLogoText}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  showHeaderLogoText: e.target.checked,
+                }))
+              }
+              className="h-4 w-4 accent-[#590505]"
+            />
+            <span>
+              Show text next to header logo (leave unchecked for Logo Only)
+            </span>
+          </label>
         </section>
 
         {/* Billing, GST & Continuous Order ID */}

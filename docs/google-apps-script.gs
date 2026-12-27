@@ -772,6 +772,10 @@ function buildSyncPayload_(businessDate) {
       cafeName: cfg.cafeName || undefined,
       logoText: cfg.logoText || undefined,
       logoImageUrl: cfg.logoImageUrl !== undefined ? cfg.logoImageUrl : undefined,
+      showHeaderLogoText:
+        cfg.showHeaderLogoText !== undefined && cfg.showHeaderLogoText !== ""
+          ? String(cfg.showHeaderLogoText).toLowerCase() === "true"
+          : undefined,
       currencySymbol: cfg.currencySymbol || undefined,
       gstRate: cfg.gstRate !== undefined && cfg.gstRate !== "" ? Number(cfg.gstRate) : undefined,
       defaultCountryCode: cfg.defaultCountryCode || undefined,
@@ -818,6 +822,9 @@ function doPost(e) {
         if (incomingCfg.cafeName !== undefined) updates.cafeName = incomingCfg.cafeName;
         if (incomingCfg.logoText !== undefined) updates.logoText = incomingCfg.logoText;
         if (incomingCfg.logoImageUrl !== undefined) updates.logoImageUrl = incomingCfg.logoImageUrl;
+        if (incomingCfg.showHeaderLogoText !== undefined) {
+          updates.showHeaderLogoText = Boolean(incomingCfg.showHeaderLogoText);
+        }
         if (incomingCfg.currencySymbol !== undefined) updates.currencySymbol = incomingCfg.currencySymbol;
         if (incomingCfg.gstRate !== undefined) updates.gstRate = incomingCfg.gstRate;
         if (incomingCfg.defaultCountryCode !== undefined) updates.defaultCountryCode = incomingCfg.defaultCountryCode;
