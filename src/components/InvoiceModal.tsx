@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   CheckCircle2,
   ExternalLink,
@@ -61,7 +62,23 @@ export function InvoiceModal({
     );
   }, [effectiveOrder, whatsappMessage, settings.defaultCountryCode]);
 
-  if (!effectiveOrder) return null;
+  const isOpen = Boolean(effectiveOrder);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  if (!effectiveOrder || typeof document === "undefined") return null;
 
   const handleMarkPaid = async () => {
     setSubmitting(true);
@@ -85,16 +102,20 @@ export function InvoiceModal({
     }
   };
 
-  return (
+  return createPortal(
     <div
+      onClick={onClose}
       className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#3B0202]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Invoice for Order #${effectiveOrder.orderNumber}`}
     >
-      <div className="animate-modal-pop max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-xl sm:rounded-3xl">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="animate-modal-pop flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-xl sm:rounded-3xl"
+      >
         {/* Modal Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E5D1C1] bg-[#590505] px-5 py-4 text-[#FBE5C8]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E5D1C1] bg-[#590505] px-5 py-4 text-[#FBE5C8]">
           <div className="flex items-center gap-2.5">
             <ReceiptText className="h-5 w-5 text-[#D4802A]" />
             <div>
@@ -118,7 +139,7 @@ export function InvoiceModal({
           </button>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           {/* Customer & Payment Details */}
           <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E5D1C1] bg-[#FBEADB] p-3.5 text-xs">
             <div>
@@ -301,6 +322,7 @@ export function InvoiceModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
