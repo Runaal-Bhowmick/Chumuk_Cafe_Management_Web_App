@@ -110,6 +110,7 @@ export function buildWhatsAppInvoiceMessage(
     `Date: ${formatDisplayDateTime(order.completedAt || order.createdAt)}`,
     `Customer: ${order.customerName}`,
     `Payment Mode: ${order.paymentMethod}`,
+    ...(order.notes?.trim() ? [`Notes: ${order.notes.trim()}`] : []),
     `----------------------------`,
     `*Items:*`,
   ];

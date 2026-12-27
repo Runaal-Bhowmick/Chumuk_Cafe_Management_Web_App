@@ -417,6 +417,7 @@ interface CafeStoreContextValue {
     whatsappNumber: string;
     paymentMethod: PaymentMethod;
     items: OrderItem[];
+    notes?: string;
   }) => Order;
   updatePendingOrderItemQty: (
     orderId: string,
@@ -433,6 +434,7 @@ interface CafeStoreContextValue {
     orderId: string,
     patch: { customerName?: string; whatsappNumber?: string }
   ) => void;
+  updatePendingOrderNotes: (orderId: string, notes: string) => void;
   markOrderAsPaid: (orderId: string) => Promise<Order | undefined>;
   retrySheetSync: (orderId: string) => Promise<boolean>;
   syncAllPendingToSheet: () => Promise<{ synced: number; failed: number }>;
@@ -1191,6 +1193,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       whatsappNumber: string;
       paymentMethod: PaymentMethod;
       items: OrderItem[];
+      notes?: string;
     }): Order => {
       let created!: Order;
       const nowIso = new Date().toISOString();
@@ -1203,6 +1206,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
             : curr;
         const seq = Math.max(1, rolled.settings.nextOrderSequence);
         const totals = calculateOrderTotals(input.items, rolled.settings.gstRate);
+        const cleanNotes = input.notes?.trim();
         created = {
           id: createId("ord"),
           businessDate: todayKey,
@@ -1216,6 +1220,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           gstRate: totals.gstRate,
           gstAmount: totals.gstAmount,
           total: totals.total,
+          ...(cleanNotes ? { notes: cleanNotes } : {}),
           status: "pending",
           createdAt: nowIso,
           updatedAt: nowIso,
@@ -1319,7 +1324,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const mutatePendingOrderFields = useCallback(
     (
       orderId: string,
-      patch: Partial<Pick<Order, "paymentMethod" | "customerName" | "whatsappNumber">>
+      patch: Partial<
+        Pick<Order, "paymentMethod" | "customerName" | "whatsappNumber" | "notes">
+      >
     ) => {
       const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
@@ -1355,6 +1362,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       patch: { customerName?: string; whatsappNumber?: string }
     ) => {
       mutatePendingOrderFields(orderId, patch);
+    },
+    [mutatePendingOrderFields]
+  );
+
+  const updatePendingOrderNotes = useCallback(
+    (orderId: string, notes: string) => {
+      mutatePendingOrderFields(orderId, { notes });
     },
     [mutatePendingOrderFields]
   );
@@ -1663,6 +1677,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     removeItemFromPendingOrder,
     updatePendingOrderPaymentMethod,
     updatePendingOrderCustomer,
+    updatePendingOrderNotes,
     markOrderAsPaid,
     retrySheetSync,
     syncAllPendingToSheet,

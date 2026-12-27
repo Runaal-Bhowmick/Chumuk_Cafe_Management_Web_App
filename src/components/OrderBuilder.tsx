@@ -10,6 +10,7 @@ import {
   Search,
   ShoppingBag,
   Sparkles,
+  StickyNote,
   Trash2,
   User,
   X,
@@ -62,6 +63,7 @@ export function OrderBuilder({
   const [cart, setCart] = useState<Record<string, OrderItem>>({});
   const [customerName, setCustomerName] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [notes, setNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
   const [formError, setFormError] = useState("");
   const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
@@ -198,12 +200,14 @@ export function OrderBuilder({
       whatsappNumber: whatsappNumber.trim(),
       paymentMethod,
       items: cartItems,
+      notes: notes.trim() || undefined,
     });
 
     setCart({});
     setSelectedFavouriteId("");
     setCustomerName("");
     setWhatsappNumber("");
+    setNotes("");
     setPaymentMethod("UPI");
     setQuery("");
     setCreatedOrder(order);
@@ -613,6 +617,25 @@ export function OrderBuilder({
                   className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 font-mono text-sm text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
                 />
               </div>
+            </div>
+
+            {/* Customization Notes (Optional) */}
+            <div>
+              <label
+                htmlFor="order-custom-notes"
+                className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#2D0A0A]"
+              >
+                <StickyNote className="h-3.5 w-3.5 text-[#D4802A]" />
+                <span>Customization Notes (Optional)</span>
+              </label>
+              <textarea
+                id="order-custom-notes"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g., Less sugar chai, extra spicy Manchurian, no onion..."
+                className="w-full resize-y rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 text-sm text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+              />
             </div>
 
             {/* Payment Method Checkboxes (UPI, Cash, Both) */}

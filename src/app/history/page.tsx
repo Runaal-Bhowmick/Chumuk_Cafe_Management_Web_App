@@ -52,6 +52,7 @@ function ledgerRowToOrder(row: SheetLedgerRow): Order {
     gstRate: Number(row.gstRate) || 0,
     gstAmount: Number(row.gst) || 0,
     total: Number(row.total) || 0,
+    ...(row.notes?.trim() ? { notes: row.notes.trim() } : {}),
     status: "completed",
     createdAt: ts,
     completedAt: ts,
@@ -281,6 +282,11 @@ export default function OrderHistoryPage() {
                 <p className="text-xs text-[#6E4B43]">
                   {order.items.map((i) => `${i.name} × ${i.quantity}`).join(", ")}
                 </p>
+                {order.notes?.trim() && (
+                  <p className="text-xs font-medium text-[#590505]">
+                    Note: {order.notes.trim()}
+                  </p>
+                )}
                 <p className="font-mono text-[11px] text-[#96736A]">
                   WA: {order.whatsappNumber} •{" "}
                   {formatDisplayDateTime(order.completedAt || order.createdAt)}

@@ -184,6 +184,17 @@ export function InvoiceModal({
             </div>
           </div>
 
+          {effectiveOrder.notes?.trim() && (
+            <div className="rounded-2xl border border-[#D4802A]/40 bg-[#FDECD7]/60 px-3.5 py-2.5 text-xs">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#590505]">
+                Customization Notes
+              </p>
+              <p className="mt-0.5 whitespace-pre-wrap font-medium text-[#2D0A0A]">
+                {effectiveOrder.notes.trim()}
+              </p>
+            </div>
+          )}
+
           {/* Itemized Bill & GST */}
           <div className="overflow-hidden rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2]">
             <table className="w-full text-left text-xs">

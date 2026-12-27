@@ -46,6 +46,7 @@ var SALES_HEADERS = [
   "GST Rate (%)",
   "Items JSON",
   "Order ID",
+  "Notes",
 ];
 
 var LIVE_ORDER_HEADERS = [
@@ -65,6 +66,7 @@ var LIVE_ORDER_HEADERS = [
   "Created At",
   "Completed At",
   "Updated At",
+  "Notes",
 ];
 
 var ARCHIVE_HEADERS = [
@@ -79,6 +81,7 @@ var ARCHIVE_HEADERS = [
   "Subtotal",
   "GST Amount",
   "Total",
+  "Notes",
 ];
 
 var MENU_HEADERS = [
@@ -264,6 +267,7 @@ function appendSalesLedgerIfMissing_(order) {
     Number(order.gstRate || 0),
     JSON.stringify(items),
     orderId,
+    String(order.notes || ""),
   ]);
   return true;
 }
@@ -395,6 +399,7 @@ function rowToLiveOrder_(r) {
     createdAt: r[13] instanceof Date ? r[13].toISOString() : String(r[13] || ""),
     completedAt: r[14] instanceof Date ? r[14].toISOString() : String(r[14] || "") || undefined,
     updatedAt: r[15] instanceof Date ? r[15].toISOString() : String(r[15] || ""),
+    notes: String(r[16] || "") || undefined,
     sheetSyncStatus: "synced",
   };
 }
@@ -417,6 +422,7 @@ function liveOrderToRow_(o) {
     String(o.createdAt || ""),
     String(o.completedAt || ""),
     String(o.updatedAt || new Date().toISOString()),
+    String(o.notes || ""),
   ];
 }
 
@@ -465,6 +471,7 @@ function rolloverIfNeeded_(clientBusinessDate) {
             orderObj.subtotal,
             orderObj.gstAmount,
             orderObj.total,
+            String(orderObj.notes || ""),
           ]);
         }
       } else {
@@ -725,6 +732,7 @@ function mapSalesRowsToObjects_(values) {
       total: Number(r[9] || 0),
       gstRate: Number(r[10] || 0),
       items: parsedItems,
+      notes: String(r[13] || "") || undefined,
     });
   }
   return rows;

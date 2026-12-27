@@ -47,6 +47,7 @@ export interface Order {
   gstRate: number;
   gstAmount: number;
   total: number;
+  notes?: string;
   status: OrderStatus;
   createdAt: string;
   completedAt?: string;
@@ -82,6 +83,7 @@ export interface SheetLedgerRow {
   total: number;
   gstRate: number;
   items: Array<{ name: string; quantity: number; unitPrice: number }>;
+  notes?: string;
 }
 
 export interface RemoteSyncState {

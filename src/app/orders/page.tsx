@@ -40,6 +40,7 @@ export default function OrdersAndBillingPage() {
     removeItemFromPendingOrder,
     updatePendingOrderPaymentMethod,
     updatePendingOrderCustomer,
+    updatePendingOrderNotes,
     retrySheetSync,
   } = useCafeStore();
   const { showToast } = useToast();
@@ -51,6 +52,7 @@ export default function OrdersAndBillingPage() {
   const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
   const [paidToast, setPaidToast] = useState<Order | null>(null);
   const customerSnapshotRef = useRef<Record<string, string>>({});
+  const notesSnapshotRef = useRef<Record<string, string>>({});
 
   const availableMenuItems = useMemo(
     () => menuItems.filter((item) => item.available),
@@ -302,6 +304,11 @@ export default function OrdersAndBillingPage() {
                         {" • "}
                         {formatDisplayDateTime(order.createdAt)}
                       </p>
+                      {order.notes?.trim() && (
+                        <p className="mt-1 inline-block rounded-lg border border-[#D4802A]/40 bg-[#FDECD7]/70 px-2 py-0.5 text-xs font-medium text-[#590505]">
+                          Note: {order.notes.trim()}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
@@ -556,6 +563,41 @@ export default function OrdersAndBillingPage() {
                             />
                           </div>
                         </div>
+
+                        <div>
+                          <label
+                            htmlFor={`edit-notes-${order.id}`}
+                            className="mb-1 block text-[11px] font-bold text-[#2D0A0A]"
+                          >
+                            Customization Notes
+                          </label>
+                          <textarea
+                            id={`edit-notes-${order.id}`}
+                            rows={2}
+                            value={order.notes || ""}
+                            onFocus={() => {
+                              notesSnapshotRef.current[order.id] = order.notes || "";
+                            }}
+                            onChange={(e) =>
+                              updatePendingOrderNotes(order.id, e.target.value)
+                            }
+                            onBlur={() => {
+                              const prevNotes = notesSnapshotRef.current[order.id];
+                              const curNotes = order.notes || "";
+                              if (prevNotes !== undefined && prevNotes !== curNotes) {
+                                showToast(
+                                  `Notes updated on #${order.orderNumber}`,
+                                  {
+                                    detail: curNotes.trim() || "Cleared",
+                                    tone: "info",
+                                  }
+                                );
+                              }
+                            }}
+                            placeholder="Optional customization notes..."
+                            className="w-full resize-y rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                          />
+                        </div>
                       </div>
 
                       {/* Update Payment Method */}
@@ -693,6 +735,11 @@ export default function OrdersAndBillingPage() {
                     WA: {order.whatsappNumber} •{" "}
                     {formatDisplayDateTime(order.completedAt || order.createdAt)}
                   </p>
+                  {order.notes?.trim() && (
+                    <p className="text-xs font-medium text-[#590505]">
+                      Note: {order.notes.trim()}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-3 sm:justify-end">
