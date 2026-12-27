@@ -22,6 +22,8 @@ import {
 import { useCafeStore } from "@/lib/store";
 import type { MenuItem, Order, OrderItem, PaymentMethod } from "@/lib/types";
 import { PaymentMethodCheckboxes } from "./PaymentMethodCheckboxes";
+import { HoldConfirmButton } from "./HoldConfirmButton";
+import { useToast } from "./ToastProvider";
 
 interface OrderBuilderProps {
   searchQuery?: string;
@@ -47,6 +49,7 @@ export function OrderBuilder({
     nextOrderNumber,
     createPendingOrder,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [internalQuery, setInternalQuery] = useState("");
   const query =
@@ -135,11 +138,15 @@ export function OrderBuilder({
   };
 
   const removeCartItem = (menuItemId: string) => {
+    const removed = cart[menuItemId];
     setCart((prev) => {
       const copy = { ...prev };
       delete copy[menuItemId];
       return copy;
     });
+    if (removed) {
+      showToast(`Removed ${removed.name} from cart`, { tone: "info" });
+    }
   };
 
   const [selectedFavouriteId, setSelectedFavouriteId] = useState("");
@@ -154,20 +161,23 @@ export function OrderBuilder({
       setCustomerName(found.name);
       setWhatsappNumber(found.whatsappNumber);
       setFormError("");
+      showToast(`Selected ${found.name}`, {
+        detail: found.whatsappNumber,
+        tone: "info",
+      });
     }
   };
 
-  const handleSubmitOrder = (e: React.FormEvent) => {
-    e.preventDefault();
+  const validateOrderForm = () => {
     setFormError("");
 
     if (cartItems.length === 0) {
       setFormError("Add at least one item to start the order.");
-      return;
+      return false;
     }
     if (!customerName.trim()) {
       setFormError("Enter the customer's name.");
-      return;
+      return false;
     }
     const normalizedPhone = normalizeWhatsAppNumber(
       whatsappNumber,
@@ -175,8 +185,13 @@ export function OrderBuilder({
     );
     if (!normalizedPhone || normalizedPhone.length < 10) {
       setFormError("Enter a valid WhatsApp number (e.g. 10-digit mobile number).");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const confirmAndCreateOrder = () => {
+    if (!validateOrderForm()) return;
 
     const order = createPendingOrder({
       customerName: customerName.trim(),
@@ -192,7 +207,24 @@ export function OrderBuilder({
     setPaymentMethod("UPI");
     setQuery("");
     setCreatedOrder(order);
+    showToast(`Order #${order.orderNumber} created`, {
+      detail: `${order.customerName} • ${formatCurrency(
+        order.total,
+        settings.currencySymbol,
+        true
+      )} (${order.paymentMethod})`,
+    });
     if (onOrderCreated) onOrderCreated(order);
+  };
+
+  const handleSubmitOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (validateOrderForm()) {
+      showToast("Press & hold Create Order to confirm", {
+        tone: "info",
+        durationMs: 1800,
+      });
+    }
   };
 
   return (
@@ -225,7 +257,10 @@ export function OrderBuilder({
 
       {/* Confirmation Banner after creating order */}
       {createdOrder && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          key={createdOrder.id}
+          className="animate-scene-enter flex flex-col gap-3 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B5C45]" />
             <div>
@@ -275,6 +310,10 @@ export function OrderBuilder({
             )}
           </div>
 
+          <div
+            key={isSearching ? "search-scene" : "frequent-scene"}
+            className="animate-scene-enter"
+          >
           {visibleItems.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#E5D1C1] bg-[#FFF9F2] p-6 text-center">
               <p className="text-sm font-bold text-[#2D0A0A]">
@@ -368,6 +407,7 @@ export function OrderBuilder({
               })}
             </div>
           )}
+          </div>
         </section>
 
         {/* Right: Current Cart, Continuous Order ID, Customer Info & Payment Method */}
@@ -594,12 +634,21 @@ export function OrderBuilder({
               </p>
             )}
 
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-[#590505] px-4 py-3.5 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] active:scale-[0.99]"
-            >
-              Create Order #{nextOrderNumber}
-            </button>
+            <HoldConfirmButton
+              label={`Create Order #${nextOrderNumber}`}
+              holdingLabel={`Creating #${nextOrderNumber}...`}
+              hintText="Hold"
+              onBeforeHold={validateOrderForm}
+              onComplete={confirmAndCreateOrder}
+              onReleaseEarly={() =>
+                showToast("Hold Create Order briefly to confirm", {
+                  tone: "info",
+                  durationMs: 1700,
+                })
+              }
+              icon={<ShoppingBag className="h-5 w-5 text-[#D4802A]" />}
+              className="w-full min-h-[4.1rem] rounded-2xl px-5 py-4 text-base font-extrabold sm:text-lg"
+            />
           </form>
         </section>
       </div>

@@ -147,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav aria-label="Primary" className="ml-auto mr-2 hidden items-center gap-1 md:flex">
             {TABS.map((t) => (
               <Link key={t.href} href={t.href} aria-current={pathname === t.href ? "page" : undefined}
-                className={`rounded-full px-3.5 py-2 text-sm font-semibold ${pathname === t.href ? "bg-[#590505] text-[#FBE5C8]" : "text-[#590505] hover:bg-[#F2DFCF]"}`}>
+                className={`rounded-full px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${pathname === t.href ? "bg-[#590505] text-[#FBE5C8] shadow-soft" : "text-[#590505] hover:bg-[#F2DFCF]"}`}>
                 {t.label}
                 {t.href === "/orders" && pendingOrders.length > 0 && (
                   <span className="ml-1.5 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
@@ -173,117 +173,129 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Slide-out Hamburger Global Navigation Menu */}
-      {drawerOpen && (
+      <div
+        className={`fixed inset-0 z-50 flex transition-[visibility] duration-0 ${
+          drawerOpen ? "visible" : "invisible pointer-events-none"
+        }`}
+        style={{ transitionDelay: drawerOpen ? "0ms" : "320ms" }}
+        role="dialog"
+        aria-modal="true"
+        aria-hidden={!drawerOpen}
+        inert={!drawerOpen ? true : undefined}
+        aria-label="Global Navigation Menu"
+      >
+        {/* Backdrop */}
         <div
-          className="fixed inset-0 z-50 flex"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Global Navigation Menu"
+          aria-hidden="true"
+          onClick={() => setDrawerOpen(false)}
+          className={`fixed inset-0 bg-[#3B0202]/50 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${
+            drawerOpen ? "opacity-100" : "opacity-0"
+          }`}
+        />
+
+        {/* Drawer Panel */}
+        <aside
+          className={`relative z-10 m-2.5 flex h-[calc(100dvh-1.25rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-2xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:m-3 sm:h-[calc(100dvh-1.5rem)] ${
+            drawerOpen
+              ? "translate-x-0 scale-100 opacity-100"
+              : "-translate-x-[108%] scale-[0.97] opacity-0"
+          }`}
         >
-          {/* Backdrop */}
-          <button
-            type="button"
-            aria-label="Close navigation menu"
-            onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 bg-[#3B0202]/50 backdrop-blur-[2px]"
-          />
-
-          {/* Drawer Panel */}
-          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-r border-[#E5D1C1] bg-[#FFF9F2] shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5D1C1] bg-[#590505] px-5 py-4 text-[#FBE5C8]">
-              <div className="flex items-center gap-2.5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={activeLogoSrc}
-                  alt={settings.cafeName}
-                  className="h-10 w-10 rounded-full border border-[#D4802A]/70 bg-[#FBEADB] object-cover"
-                />
-                <div>
-                  <p className="text-sm font-extrabold tracking-tight">
-                    {settings.cafeName}
-                  </p>
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-[#D4802A]">
-                    Menu & Navigation
-                  </p>
-                </div>
+          <div className="flex items-center justify-between border-b border-[#E5D1C1] bg-[#590505] px-5 py-4 text-[#FBE5C8]">
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={activeLogoSrc}
+                alt={settings.cafeName}
+                className="h-10 w-10 rounded-full border border-[#D4802A]/70 bg-[#FBEADB] object-cover"
+              />
+              <div>
+                <p className="text-sm font-extrabold tracking-tight">
+                  {settings.cafeName}
+                </p>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-[#D4802A]">
+                  Menu & Navigation
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Close menu"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-white/15 text-[#FBE5C8] hover:bg-white/10"
-              >
-                <X className="h-5 w-5" />
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              aria-label="Close menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-[#FBE5C8] hover:bg-white/10"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
 
-            <nav className="flex-1 overflow-y-auto px-3 py-4">
-              <ul className="space-y-1.5">
-                {NAV_LINKS.map((item) => {
-                  const Icon = item.icon;
-                  const active = pathname === item.href;
-                  const showPendingBadge =
-                    item.href === "/orders" && pendingOrders.length > 0;
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setDrawerOpen(false)}
-                        className={`flex items-center justify-between rounded-xl px-3.5 py-3 transition-colors ${
-                          active
-                            ? "bg-[#590505] text-[#FBE5C8]"
-                            : "text-[#2D0A0A] hover:bg-[#FBEADB]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <Icon
-                            className={`h-5 w-5 shrink-0 ${
-                              active ? "text-[#D4802A]" : "text-[#590505]"
-                            }`}
-                          />
-                          <div>
-                            <p className="text-sm font-bold leading-tight">
-                              {item.label}
-                            </p>
-                            <p
-                              className={`text-xs ${
-                                active ? "text-[#FBE5C8]/80" : "text-[#6E4B43]"
-                              }`}
-                            >
-                              {item.subtitle}
-                            </p>
-                          </div>
-                        </div>
-                        {showPendingBadge && (
-                          <span
-                            className={`rounded-full px-2 py-0.5 font-mono text-xs font-bold ${
-                              active
-                                ? "bg-[#D4802A] text-[#3B0202]"
-                                : "bg-[#FDECD7] text-[#590505] border border-[#D4802A]/40"
+          <nav className="flex-1 overflow-y-auto px-3 py-4">
+            <ul className="space-y-1.5">
+              {NAV_LINKS.map((item) => {
+                const Icon = item.icon;
+                const active = pathname === item.href;
+                const showPendingBadge =
+                  item.href === "/orders" && pendingOrders.length > 0;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setDrawerOpen(false)}
+                      className={`flex items-center justify-between rounded-2xl px-3.5 py-3 transition-all duration-200 ${
+                        active
+                          ? "bg-[#590505] text-[#FBE5C8] shadow-soft"
+                          : "text-[#2D0A0A] hover:translate-x-0.5 hover:bg-[#FBEADB]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon
+                          className={`h-5 w-5 shrink-0 ${
+                            active ? "text-[#D4802A]" : "text-[#590505]"
+                          }`}
+                        />
+                        <div>
+                          <p className="text-sm font-bold leading-tight">
+                            {item.label}
+                          </p>
+                          <p
+                            className={`text-xs ${
+                              active ? "text-[#FBE5C8]/80" : "text-[#6E4B43]"
                             }`}
                           >
-                            {pendingOrders.length}
-                          </span>
-                        )}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+                            {item.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      {showPendingBadge && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-xs font-bold ${
+                            active
+                              ? "bg-[#D4802A] text-[#3B0202]"
+                              : "bg-[#FDECD7] text-[#590505] border border-[#D4802A]/40"
+                          }`}
+                        >
+                          {pendingOrders.length}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
 
-            <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-[#6E4B43]">
-                {settings.cafeName} • PWA Ready
-              </p>
-            </div>
-          </aside>
-        </div>
-      )}
+          <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5">
+            <p className="font-mono text-[11px] uppercase tracking-wider text-[#6E4B43]">
+              {settings.cafeName} • PWA Ready
+            </p>
+          </div>
+        </aside>
+      </div>
 
-      {/* Main Content */}
+      {/* Main Content with smooth page transition */}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 md:pb-10">
-        {children}
+        <div key={pathname} className="animate-page-enter">
+          {children}
+        </div>
       </main>
 
       {/* Mobile bottom tab bar */}
@@ -295,7 +307,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
               className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? "text-[#590505]" : "text-[#6E4B43]"}`}>
-              <span className={`flex h-8 w-14 items-center justify-center rounded-full ${primary ? "bg-[#590505] text-[#FBE5C8]" : active ? "bg-[#F2DFCF]" : ""}`}>
+              <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ${primary ? "bg-[#590505] text-[#FBE5C8] shadow-soft" : active ? "bg-[#F2DFCF] scale-105" : ""}`}>
                 <Icon className="h-5 w-5" />
               </span>
               {t.label}

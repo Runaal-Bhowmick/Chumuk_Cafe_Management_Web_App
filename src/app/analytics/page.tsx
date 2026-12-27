@@ -12,6 +12,7 @@ import {
 import { formatCurrency, roundMoney } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { AnalyticsPeriod, SheetLedgerRow } from "@/lib/types";
+import { useToast } from "@/components/ToastProvider";
 
 interface NormalizedTxn {
   orderNumber: string;
@@ -182,6 +183,7 @@ export default function AnalyticsPage() {
     fetchArchiveLedger,
     todayRevenue,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [period, setPeriod] = useState<AnalyticsPeriod>("daily");
   const [workbook1Rows, setWorkbook1Rows] = useState<SheetLedgerRow[] | null>(
@@ -232,10 +234,14 @@ export default function AnalyticsPage() {
         setSheetMessage(
           wb1Res.error || "Using internal cache (Workbook 1 unreachable)."
         );
+        showToast("Workbook 1 unreachable — using cache", { tone: "error" });
       } else if (!wb2Res.ok && isArchiveView) {
         setSheetMessage(
           wb2Res.error || "Could not reach Workbook 2 Archive."
         );
+        showToast("Could not reach Workbook 2 Archive", { tone: "error" });
+      } else {
+        showToast("Analytics refreshed from Google Sheets");
       }
     } finally {
       setLoadingSheet(false);
@@ -245,6 +251,7 @@ export default function AnalyticsPage() {
     fetchSheetLedger,
     isArchiveView,
     settings.googleScriptUrl,
+    showToast,
   ]);
 
   useEffect(() => {
@@ -506,6 +513,8 @@ export default function AnalyticsPage() {
         ))}
       </div>
 
+      {/* Period Content Scene (animated on Daily/Weekly/Monthly/Yearly switch) */}
+      <div key={period} className="animate-scene-enter space-y-6">
       {/* KPI Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-[#590505] bg-[#3B0202] p-4 text-[#FBE5C8] shadow-soft">
@@ -627,7 +636,7 @@ export default function AnalyticsPage() {
                       settings.currencySymbol,
                       true
                     )} (${bucket.orders} orders)`}
-                    className={`w-full max-w-[38px] rounded-lg transition-all ${
+                    className={`w-full max-w-[38px] rounded-lg transition-all duration-500 ${
                       bucket.revenue === 0
                         ? "bg-[#E5D1C1]"
                         : isLatest
@@ -716,6 +725,7 @@ export default function AnalyticsPage() {
             </table>
           </div>
         </section>
+      </div>
       </div>
     </div>
   );

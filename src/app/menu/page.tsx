@@ -13,6 +13,7 @@ import {
 import { formatCurrency } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { MenuItem } from "@/lib/types";
+import { useToast } from "@/components/ToastProvider";
 
 type MenuFilter = "all" | "available" | "soldout" | "frequent";
 
@@ -26,6 +27,7 @@ export default function MenuManagerPage() {
     toggleItemAvailability,
     toggleItemFrequent,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -54,7 +56,7 @@ export default function MenuManagerPage() {
       return;
     }
 
-    addMenuItem({
+    const created = addMenuItem({
       name: name.trim(),
       description: description.trim(),
       price: parsedPrice,
@@ -62,6 +64,9 @@ export default function MenuManagerPage() {
       isFrequent,
     });
 
+    showToast(`Added "${created.name}" to Menu`, {
+      detail: formatCurrency(created.price, settings.currencySymbol),
+    });
     setName("");
     setDescription("");
     setPrice("");
@@ -83,10 +88,14 @@ export default function MenuManagerPage() {
     const parsed = Number(editPrice);
     if (!Number.isFinite(parsed) || parsed < 0) return;
 
+    const updatedName = editName.trim();
     updateMenuItem(editingItem.id, {
-      name: editName.trim(),
+      name: updatedName,
       description: editDescription.trim(),
       price: parsed,
+    });
+    showToast(`Updated "${updatedName}"`, {
+      detail: formatCurrency(parsed, settings.currencySymbol),
     });
     setEditingItem(null);
   };
@@ -255,6 +264,7 @@ export default function MenuManagerPage() {
       </div>
 
       {/* Menu Cards */}
+      <div key={`menu-filter-${filter}`} className="animate-scene-enter">
       {filteredItems.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[#E5D1C1] bg-[#FFF9F2] p-8 text-center">
           <p className="text-sm font-bold text-[#2D0A0A]">No menu items found</p>
@@ -305,7 +315,15 @@ export default function MenuManagerPage() {
                 {/* Available / Sold Out Toggle */}
                 <button
                   type="button"
-                  onClick={() => toggleItemAvailability(item.id)}
+                  onClick={() => {
+                    toggleItemAvailability(item.id);
+                    showToast(
+                      item.available
+                        ? `"${item.name}" marked Sold Out`
+                        : `"${item.name}" marked Available`,
+                      { tone: item.available ? "info" : "success" }
+                    );
+                  }}
                   role="switch"
                   aria-checked={item.available}
                   className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
@@ -325,7 +343,15 @@ export default function MenuManagerPage() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => toggleItemFrequent(item.id)}
+                    onClick={() => {
+                      toggleItemFrequent(item.id);
+                      showToast(
+                        item.isFrequent
+                          ? `Removed "${item.name}" from Frequent`
+                          : `Marked "${item.name}" as Frequent`,
+                        { tone: "info" }
+                      );
+                    }}
                     title="Toggle Frequent Order"
                     className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
                       item.isFrequent
@@ -347,7 +373,12 @@ export default function MenuManagerPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteMenuItem(item.id)}
+                    onClick={() => {
+                      deleteMenuItem(item.id);
+                      showToast(`Deleted "${item.name}" from Menu`, {
+                        tone: "info",
+                      });
+                    }}
                     aria-label={`Delete ${item.name}`}
                     className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-1.5 text-[#EF4444] hover:bg-[#FEE2E2]"
                   >
@@ -359,18 +390,19 @@ export default function MenuManagerPage() {
           ))}
         </div>
       )}
+      </div>
 
       {/* Edit Item Modal */}
       {editingItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3B0202]/50 p-4 backdrop-blur-[2px]"
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-[#3B0202]/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label="Edit Menu Item"
         >
           <form
             onSubmit={saveEdit}
-            className="w-full max-w-md space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-xl"
+            className="animate-modal-pop w-full max-w-md space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E5D1C1] pb-3">
               <h2 className="text-base font-extrabold text-[#590505]">

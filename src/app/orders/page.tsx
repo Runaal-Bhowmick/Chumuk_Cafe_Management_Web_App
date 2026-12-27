@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -19,9 +19,11 @@ import {
 } from "lucide-react";
 import { InvoiceModal } from "@/components/InvoiceModal";
 import { PaymentMethodCheckboxes } from "@/components/PaymentMethodCheckboxes";
+import { HoldConfirmButton } from "@/components/HoldConfirmButton";
 import { formatCurrency, formatDisplayDateTime } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
+import { useToast } from "@/components/ToastProvider";
 
 type OrdersTab = "pending" | "completed";
 
@@ -41,6 +43,7 @@ export default function OrdersAndBillingPage() {
     updatePendingOrderCustomer,
     retrySheetSync,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<OrdersTab>("pending");
   const [searchQuery, setSearchQuery] = useState("");
@@ -48,6 +51,7 @@ export default function OrdersAndBillingPage() {
   const [addItemSearch, setAddItemSearch] = useState("");
   const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
   const [paidToast, setPaidToast] = useState<Order | null>(null);
+  const customerSnapshotRef = useRef<Record<string, string>>({});
 
   const availableMenuItems = useMemo(
     () => menuItems.filter((item) => item.available),
@@ -119,7 +123,15 @@ export default function OrdersAndBillingPage() {
           {settings.googleScriptUrl && (
             <button
               type="button"
-              onClick={() => void syncNow()}
+              onClick={async () => {
+                const ok = await syncNow();
+                showToast(
+                  ok
+                    ? "Live orders synced with Google Sheets"
+                    : "Sync failed — check Google Sheet connection",
+                  { tone: ok ? "success" : "error" }
+                );
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2]"
             >
               <RefreshCw
@@ -148,7 +160,7 @@ export default function OrdersAndBillingPage() {
 
       {/* Paid confirmation toast */}
       {paidToast && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] p-4">
+        <div className="animate-scene-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] p-4">
           <div className="flex items-center gap-2.5">
             <CheckCircle2 className="h-5 w-5 text-[#0B5C45]" />
             <div>
@@ -236,7 +248,7 @@ export default function OrdersAndBillingPage() {
 
       {/* Pending Payment Tab */}
       {activeTab === "pending" && (
-        <div className="space-y-3.5">
+        <div key="pending-tab-scene" className="animate-scene-enter space-y-3.5">
           {filteredPending.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#E5D1C1] bg-[#FFF9F2] p-8 text-center">
               <p className="text-sm font-bold text-[#2D0A0A]">
@@ -313,7 +325,7 @@ export default function OrdersAndBillingPage() {
 
                   {/* Expanded Live Order Editing Controls */}
                   {isExpanded && (
-                    <div className="space-y-4 border-t border-[#E5D1C1] bg-[#FBEADB]/60 p-4">
+                    <div className="animate-scene-enter space-y-4 border-t border-[#E5D1C1] bg-[#FBEADB]/60 p-4">
                       {/* Existing Items with +, -, Delete */}
                       <div className="space-y-2">
                         <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
@@ -352,13 +364,20 @@ export default function OrdersAndBillingPage() {
                               <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    const nextQty = item.quantity - 1;
                                     updatePendingOrderItemQty(
                                       order.id,
                                       item.menuItemId,
                                       -1
-                                    )
-                                  }
+                                    );
+                                    showToast(
+                                      nextQty <= 0
+                                        ? `Removed ${item.name} from #${order.orderNumber}`
+                                        : `${item.name} × ${nextQty} (#${order.orderNumber})`,
+                                      { tone: "info" }
+                                    );
+                                  }}
                                   aria-label={`Decrease ${item.name}`}
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] hover:bg-[#F2DFCF]"
                                 >
@@ -369,13 +388,18 @@ export default function OrdersAndBillingPage() {
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    const nextQty = item.quantity + 1;
                                     updatePendingOrderItemQty(
                                       order.id,
                                       item.menuItemId,
                                       1
-                                    )
-                                  }
+                                    );
+                                    showToast(
+                                      `${item.name} × ${nextQty} (#${order.orderNumber})`,
+                                      { tone: "success" }
+                                    );
+                                  }}
                                   aria-label={`Increase ${item.name}`}
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#590505] text-[#FBE5C8] hover:bg-[#3B0202]"
                                 >
@@ -383,12 +407,16 @@ export default function OrdersAndBillingPage() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
                                     removeItemFromPendingOrder(
                                       order.id,
                                       item.menuItemId
-                                    )
-                                  }
+                                    );
+                                    showToast(
+                                      `Removed ${item.name} from #${order.orderNumber}`,
+                                      { tone: "info" }
+                                    );
+                                  }}
                                   aria-label={`Delete ${item.name}`}
                                   className="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#EF4444]/30 bg-[#FEE2E2]/70 text-[#B91C1C] hover:bg-[#FEE2E2]"
                                 >
@@ -422,9 +450,12 @@ export default function OrdersAndBillingPage() {
                               <button
                                 key={m.id}
                                 type="button"
-                                onClick={() =>
-                                  addMenuItemToPendingOrder(order.id, m)
-                                }
+                                onClick={() => {
+                                  addMenuItemToPendingOrder(order.id, m);
+                                  showToast(
+                                    `Added ${m.name} to #${order.orderNumber}`
+                                  );
+                                }}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-2.5 py-1.5 text-xs font-bold text-[#590505] hover:border-[#590505] hover:bg-[#F8ECE2]"
                               >
                                 <Plus className="h-3 w-3 text-[#0B5C45]" />
@@ -458,11 +489,24 @@ export default function OrdersAndBillingPage() {
                               id={`edit-name-${order.id}`}
                               type="text"
                               value={order.customerName}
+                              onFocus={() => {
+                                customerSnapshotRef.current[order.id] = `${order.customerName}|${order.whatsappNumber}`;
+                              }}
                               onChange={(e) =>
                                 updatePendingOrderCustomer(order.id, {
                                   customerName: e.target.value,
                                 })
                               }
+                              onBlur={() => {
+                                const prevSnap = customerSnapshotRef.current[order.id];
+                                const curSnap = `${order.customerName}|${order.whatsappNumber}`;
+                                if (prevSnap !== undefined && prevSnap !== curSnap) {
+                                  showToast(
+                                    `Customer updated on #${order.orderNumber}`,
+                                    { detail: order.customerName.trim() || undefined }
+                                  );
+                                }
+                              }}
                               placeholder="Customer name"
                               className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                             />
@@ -479,11 +523,24 @@ export default function OrdersAndBillingPage() {
                               type="tel"
                               inputMode="tel"
                               value={order.whatsappNumber}
+                              onFocus={() => {
+                                customerSnapshotRef.current[order.id] = `${order.customerName}|${order.whatsappNumber}`;
+                              }}
                               onChange={(e) =>
                                 updatePendingOrderCustomer(order.id, {
                                   whatsappNumber: e.target.value,
                                 })
                               }
+                              onBlur={() => {
+                                const prevSnap = customerSnapshotRef.current[order.id];
+                                const curSnap = `${order.customerName}|${order.whatsappNumber}`;
+                                if (prevSnap !== undefined && prevSnap !== curSnap) {
+                                  showToast(
+                                    `Customer updated on #${order.orderNumber}`,
+                                    { detail: order.whatsappNumber.trim() || undefined }
+                                  );
+                                }
+                              }}
                               placeholder="WhatsApp number"
                               className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 font-mono text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                             />
@@ -498,9 +555,13 @@ export default function OrdersAndBillingPage() {
                         </p>
                         <PaymentMethodCheckboxes
                           value={order.paymentMethod}
-                          onChange={(method) =>
-                            updatePendingOrderPaymentMethod(order.id, method)
-                          }
+                          onChange={(method) => {
+                            updatePendingOrderPaymentMethod(order.id, method);
+                            showToast(
+                              `Payment method set to ${method}`,
+                              { detail: `Order #${order.orderNumber}`, tone: "info" }
+                            );
+                          }}
                           namePrefix={`edit-${order.id}`}
                         />
                       </div>
@@ -531,8 +592,8 @@ export default function OrdersAndBillingPage() {
                     </div>
                   )}
 
-                  {/* Footer Action: Complete Payment */}
-                  <div className="flex items-center justify-between border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3">
+                  {/* Footer Action: Complete Payment (Large Hold-to-Confirm Button) */}
+                  <div className="flex flex-col gap-3 border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <span className="text-xs font-medium text-[#6E4B43]">
                       {order.items
                         .slice(0, 3)
@@ -540,15 +601,21 @@ export default function OrdersAndBillingPage() {
                         .join(", ")}
                       {order.items.length > 3 ? "..." : ""}
                     </span>
-                    <button
-                      type="button"
+                    <HoldConfirmButton
+                      label="Complete Payment"
+                      holdingLabel="Opening Bill..."
+                      hintText="Hold"
                       disabled={order.items.length === 0}
-                      onClick={() => setInvoiceOrderId(order.id)}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-40"
-                    >
-                      <ReceiptText className="h-4 w-4 text-[#D4802A]" />
-                      <span>Complete Payment</span>
-                    </button>
+                      onComplete={() => setInvoiceOrderId(order.id)}
+                      onReleaseEarly={() =>
+                        showToast("Hold Complete Payment briefly to open bill", {
+                          tone: "info",
+                          durationMs: 1700,
+                        })
+                      }
+                      icon={<ReceiptText className="h-5 w-5 text-[#D4802A]" />}
+                      className="w-full min-h-[3.6rem] rounded-2xl px-6 py-3.5 text-sm font-extrabold sm:w-auto sm:min-w-[250px] sm:text-base"
+                    />
                   </div>
                 </div>
               );
@@ -559,7 +626,7 @@ export default function OrdersAndBillingPage() {
 
       {/* Completed Payment Tab */}
       {activeTab === "completed" && (
-        <div className="space-y-3">
+        <div key="completed-tab-scene" className="animate-scene-enter space-y-3">
           {filteredCompleted.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#E5D1C1] bg-[#FFF9F2] p-8 text-center">
               <p className="text-sm font-bold text-[#2D0A0A]">
@@ -601,7 +668,15 @@ export default function OrdersAndBillingPage() {
                     {order.sheetSyncStatus === "failed" && (
                       <button
                         type="button"
-                        onClick={() => retrySheetSync(order.id)}
+                        onClick={async () => {
+                          const ok = await retrySheetSync(order.id);
+                          showToast(
+                            ok
+                              ? `Order #${order.orderNumber} synced to Sheet`
+                              : `Sheet sync failed for #${order.orderNumber}`,
+                            { tone: ok ? "success" : "error" }
+                          );
+                        }}
                         className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2 py-0.5 font-mono text-[11px] font-bold text-[#B91C1C] hover:bg-[#FECACA]"
                       >
                         <CloudOff className="h-3 w-3" />

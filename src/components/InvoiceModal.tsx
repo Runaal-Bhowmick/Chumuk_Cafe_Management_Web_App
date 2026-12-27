@@ -18,6 +18,7 @@ import {
 } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
+import { useToast } from "./ToastProvider";
 
 interface InvoiceModalProps {
   order: Order | null;
@@ -31,6 +32,7 @@ export function InvoiceModal({
   onMarkedPaid,
 }: InvoiceModalProps) {
   const { settings, markOrderAsPaid } = useCafeStore();
+  const { showToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
 
   // Recalculate using active settings GST if order is still pending
@@ -64,8 +66,17 @@ export function InvoiceModal({
     setSubmitting(true);
     try {
       const completed = await markOrderAsPaid(effectiveOrder.id);
-      if (completed && onMarkedPaid) {
-        onMarkedPaid(completed);
+      if (completed) {
+        showToast(`Order #${completed.orderNumber} marked Paid!`, {
+          detail: `${completed.customerName} • ${formatCurrency(
+            completed.total,
+            settings.currencySymbol,
+            true
+          )}`,
+        });
+        if (onMarkedPaid) {
+          onMarkedPaid(completed);
+        }
       }
       onClose();
     } finally {
@@ -75,12 +86,12 @@ export function InvoiceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#3B0202]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#3B0202]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Invoice for Order #${effectiveOrder.orderNumber}`}
     >
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-xl sm:rounded-3xl">
+      <div className="animate-modal-pop max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-xl sm:rounded-3xl">
         {/* Modal Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#E5D1C1] bg-[#590505] px-5 py-4 text-[#FBE5C8]">
           <div className="flex items-center gap-2.5">
@@ -241,6 +252,12 @@ export function InvoiceModal({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() =>
+                  showToast(
+                    `Opening WhatsApp bill for #${effectiveOrder.orderNumber}`,
+                    { tone: "info" }
+                  )
+                }
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#0B5C45] bg-[#E8F6EF] px-4 py-3 text-sm font-extrabold text-[#590505] transition-colors hover:bg-[#D5EFE2]"
               >
                 <MessageCircle className="h-4 w-4 text-[#0B5C45]" />

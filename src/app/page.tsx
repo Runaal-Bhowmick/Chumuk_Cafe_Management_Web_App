@@ -129,8 +129,9 @@ export default function HomePage() {
       {/* Phase 3 Interactive Ordering activated directly from Home's Global Search Bar */}
       {showInlineOrdering ? (
         <section
+          key="home-ordering-scene"
           aria-label="Quick Order Search & Builder"
-          className="rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2]/70 p-4 sm:p-5 shadow-soft"
+          className="animate-scene-enter rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2]/70 p-4 sm:p-5 shadow-soft"
         >
           <OrderBuilder
             searchQuery={searchQuery}
@@ -140,7 +141,11 @@ export default function HomePage() {
         </section>
       ) : (
         /* Phase 1: Three Primary Action Buttons */
-        <section aria-label="Primary Actions" className="grid gap-4 sm:grid-cols-3">
+        <section
+          key="home-actions-scene"
+          aria-label="Primary Actions"
+          className="animate-scene-enter grid gap-4 sm:grid-cols-3"
+        >
           <Link
             href="/new-order"
             className="group flex flex-col justify-between rounded-2xl border border-[#590505] bg-[#590505] p-5 text-[#FBE5C8] shadow-soft transition-all hover:bg-[#3B0202] active:scale-[0.99]"

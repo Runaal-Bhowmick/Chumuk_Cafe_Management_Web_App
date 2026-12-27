@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Check, Copy, FileSpreadsheet, HelpCircle, Smartphone } from "lucide-react";
 import { GOOGLE_APPS_SCRIPT_CODE } from "@/lib/sheets";
+import { useToast } from "@/components/ToastProvider";
 
 const WORKFLOW_STEPS = [
   {
@@ -40,10 +41,12 @@ const WORKFLOW_STEPS = [
 
 export default function HelpPage() {
   const [copied, setCopied] = useState(false);
+  const { showToast } = useToast();
 
   const copyScript = async () => {
     await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
     setCopied(true);
+    showToast("Copied Code.gs script");
     setTimeout(() => setCopied(false), 2500);
   };
 

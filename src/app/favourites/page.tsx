@@ -13,6 +13,7 @@ import {
 import { normalizeWhatsAppNumber } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { FavouriteCustomer } from "@/lib/types";
+import { useToast } from "@/components/ToastProvider";
 
 export default function FavouritesPage() {
   const {
@@ -22,6 +23,7 @@ export default function FavouritesPage() {
     updateFavouriteCustomer,
     deleteFavouriteCustomer,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [name, setName] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
@@ -69,6 +71,7 @@ export default function FavouritesPage() {
       name: trimmedName,
       whatsappNumber: trimmedPhone,
     });
+    showToast(`Saved "${trimmedName}" to Favourites`, { detail: trimmedPhone });
     setName("");
     setWhatsappNumber("");
   };
@@ -101,6 +104,7 @@ export default function FavouritesPage() {
       name: trimmedName,
       whatsappNumber: trimmedPhone,
     });
+    showToast(`Updated "${trimmedName}"`, { detail: trimmedPhone });
     setEditingFav(null);
   };
 
@@ -252,7 +256,12 @@ export default function FavouritesPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteFavouriteCustomer(fav.id)}
+                  onClick={() => {
+                    deleteFavouriteCustomer(fav.id);
+                    showToast(`Removed "${fav.name}" from Favourites`, {
+                      tone: "info",
+                    });
+                  }}
                   aria-label={`Delete ${fav.name}`}
                   className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-2 text-[#EF4444] hover:bg-[#FEE2E2]"
                 >
@@ -267,14 +276,14 @@ export default function FavouritesPage() {
       {/* Edit Favourite Modal */}
       {editingFav && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3B0202]/50 p-4 backdrop-blur-[2px]"
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-[#3B0202]/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           aria-label="Edit Favourite Customer"
         >
           <form
             onSubmit={saveEdit}
-            className="w-full max-w-md space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-xl"
+            className="animate-modal-pop w-full max-w-md space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-[#E5D1C1] pb-3">
               <h2 className="text-base font-extrabold text-[#590505]">

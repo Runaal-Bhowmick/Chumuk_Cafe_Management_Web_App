@@ -17,6 +17,7 @@ import { withBasePath } from "@/lib/basePath";
 import { formatOrderNumber } from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
 import { useCafeStore } from "@/lib/store";
+import { useToast } from "@/components/ToastProvider";
 
 interface SettingsDraft {
   cafeName?: string;
@@ -46,6 +47,7 @@ export default function SettingsPage() {
     importBackupData,
     resetDemoMenu,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [draft, setDraft] = useState<SettingsDraft>({});
   const cafeName = draft.cafeName ?? settings.cafeName;
@@ -92,6 +94,7 @@ export default function SettingsPage() {
     });
     setDraft({});
     setSavedBanner(true);
+    showToast("Settings saved cleanly");
     setTimeout(() => setSavedBanner(false), 3000);
   };
 
@@ -104,6 +107,9 @@ export default function SettingsPage() {
         archiveSpreadsheetInput
       );
       setSheetStatus(res);
+      showToast(res.ok ? "Google Sheets connected!" : res.message, {
+        tone: res.ok ? "success" : "error",
+      });
     } finally {
       setTestingSheet(false);
     }
@@ -115,24 +121,26 @@ export default function SettingsPage() {
     try {
       const res = await archiveFinishedMonthsNow();
       if (!res.ok) {
-        setSheetStatus({
-          ok: false,
-          message: res.error || "Failed to archive past months.",
-        });
+        const msg = res.error || "Failed to archive past months.";
+        setSheetStatus({ ok: false, message: msg });
+        showToast(msg, { tone: "error" });
       } else if (res.skippedNoWorkbook2) {
-        setSheetStatus({
-          ok: false,
-          message:
-            "Save your Workbook 2 (Archive Sheet) URL or ID first before archiving.",
-        });
+        const msg =
+          "Save your Workbook 2 (Archive Sheet) URL or ID first before archiving.";
+        setSheetStatus({ ok: false, message: msg });
+        showToast(msg, { tone: "error" });
       } else {
-        setSheetStatus({
-          ok: true,
-          message:
-            res.archivedCount > 0
-              ? `Archived ${res.archivedCount} past-month order(s) to Workbook 2 and cleared them from Workbook 1.`
-              : "No past-month orders pending in Workbook 1 SalesLedger.",
-        });
+        const msg =
+          res.archivedCount > 0
+            ? `Archived ${res.archivedCount} past-month order(s) to Workbook 2 and cleared them from Workbook 1.`
+            : "No past-month orders pending in Workbook 1 SalesLedger.";
+        setSheetStatus({ ok: true, message: msg });
+        showToast(
+          res.archivedCount > 0
+            ? `Archived ${res.archivedCount} order(s) to Workbook 2`
+            : "No past-month orders to archive",
+          { tone: res.archivedCount > 0 ? "success" : "info" }
+        );
       }
     } finally {
       setTestingSheet(false);
@@ -143,12 +151,14 @@ export default function SettingsPage() {
     setTestingSheet(true);
     try {
       const res = await syncAllPendingToSheet();
+      const msg = `Synced ${res.synced} pending order(s)${
+        res.failed ? `, ${res.failed} failed` : ""
+      }.`;
       setSheetStatus({
         ok: res.failed === 0,
-        message: `Synced ${res.synced} pending order(s)${
-          res.failed ? `, ${res.failed} failed` : ""
-        }.`,
+        message: msg,
       });
+      showToast(msg, { tone: res.failed === 0 ? "success" : "error" });
     } finally {
       setTestingSheet(false);
     }
@@ -157,6 +167,7 @@ export default function SettingsPage() {
   const handleCopyScript = async () => {
     await navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
     setCopiedScript(true);
+    showToast("Copied Code.gs script");
     setTimeout(() => setCopiedScript(false), 2500);
   };
 
@@ -168,6 +179,7 @@ export default function SettingsPage() {
     )}`;
     await navigator.clipboard.writeText(target);
     setCopiedSyncLink(true);
+    showToast("Device sync link copied");
     setTimeout(() => setCopiedSyncLink(false), 2500);
   };
 
@@ -180,6 +192,7 @@ export default function SettingsPage() {
     a.download = `chumuk-cafe-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast("JSON backup downloaded");
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -189,6 +202,7 @@ export default function SettingsPage() {
     const res = importBackupData(text);
     setDraft({});
     setBackupMessage(res.message);
+    showToast(res.message, { tone: res.ok ? "success" : "error" });
     e.target.value = "";
   };
 
@@ -230,7 +244,13 @@ export default function SettingsPage() {
         {canInstallPwa && (
           <button
             type="button"
-            onClick={() => promptInstallPwa()}
+            onClick={async () => {
+              const accepted = await promptInstallPwa();
+              showToast(
+                accepted ? "Chumuk Cafe PWA installed!" : "Install prompt closed",
+                { tone: accepted ? "success" : "info" }
+              );
+            }}
             className="shrink-0 rounded-xl bg-[#D4802A] px-4 py-2.5 text-xs font-extrabold text-[#3B0202] hover:bg-[#E39543]"
           >
             Install PWA App
@@ -464,7 +484,15 @@ export default function SettingsPage() {
             <button
               type="button"
               disabled={testingSheet || !googleScriptUrl.trim()}
-              onClick={() => void syncNow()}
+              onClick={async () => {
+                const ok = await syncNow();
+                showToast(
+                  ok
+                    ? "Devices synced with Workbook 1"
+                    : "Sync failed — check Workbook 1 URL",
+                  { tone: ok ? "success" : "error" }
+                );
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2] disabled:opacity-40"
             >
               <span>Sync Devices Now</span>
@@ -579,6 +607,7 @@ export default function SettingsPage() {
             onClick={() => {
               resetDemoMenu();
               setBackupMessage("Starter menu restored.");
+              showToast("Starter menu restored");
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#6E4B43] hover:text-[#590505]"
           >

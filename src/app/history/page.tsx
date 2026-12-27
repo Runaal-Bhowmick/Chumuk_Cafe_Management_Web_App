@@ -12,6 +12,7 @@ import { InvoiceModal } from "@/components/InvoiceModal";
 import { formatCurrency, formatDisplayDateTime, getLocalDateKey } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { Order, PaymentMethod, SheetLedgerRow } from "@/lib/types";
+import { useToast } from "@/components/ToastProvider";
 
 function ledgerRowToOrder(row: SheetLedgerRow): Order {
   const ts = row.timestamp || new Date().toISOString();
@@ -68,6 +69,7 @@ export default function OrderHistoryPage() {
     syncAllPendingToSheet,
     fetchSheetLedger,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [query, setQuery] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -76,18 +78,27 @@ export default function OrderHistoryPage() {
   const [sheetRows, setSheetRows] = useState<SheetLedgerRow[]>([]);
   const [syncNotice, setSyncNotice] = useState("");
 
-  const refreshFromSheet = useCallback(async () => {
+  const refreshFromSheet = useCallback(async (notify = false) => {
     if (!settings.googleScriptUrl.trim()) return;
     setLoadingRemote(true);
     try {
       const res = await fetchSheetLedger();
       if (res.ok) {
         setSheetRows(res.rows);
+        if (notify) {
+          showToast("Order history refreshed", {
+            detail: `${res.rows.length} sheet record(s)`,
+          });
+        }
+      } else if (notify) {
+        showToast(res.error || "Failed to fetch sheet history", {
+          tone: "error",
+        });
       }
     } finally {
       setLoadingRemote(false);
     }
-  }, [fetchSheetLedger, settings.googleScriptUrl]);
+  }, [fetchSheetLedger, settings.googleScriptUrl, showToast]);
 
   useEffect(() => {
     const url = settings.googleScriptUrl.trim();
@@ -141,12 +152,12 @@ export default function OrderHistoryPage() {
     setSyncNotice("");
     try {
       const res = await syncAllPendingToSheet();
-      setSyncNotice(
-        `Synced ${res.synced} order(s)${
-          res.failed ? `, ${res.failed} failed` : ""
-        }.`
-      );
-      await refreshFromSheet();
+      const summary = `Synced ${res.synced} order(s)${
+        res.failed ? `, ${res.failed} failed` : ""
+      }.`;
+      setSyncNotice(summary);
+      showToast(summary, { tone: res.failed ? "error" : "success" });
+      await refreshFromSheet(false);
     } finally {
       setSyncingAll(false);
     }
@@ -172,7 +183,7 @@ export default function OrderHistoryPage() {
             <button
               type="button"
               disabled={loadingRemote}
-              onClick={() => void refreshFromSheet()}
+              onClick={() => void refreshFromSheet(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#F8ECE2] disabled:opacity-50"
             >
               <RefreshCw
@@ -251,7 +262,15 @@ export default function OrderHistoryPage() {
                   ) : settings.googleScriptUrl ? (
                     <button
                       type="button"
-                      onClick={() => retrySheetSync(order.id)}
+                      onClick={async () => {
+                        const ok = await retrySheetSync(order.id);
+                        showToast(
+                          ok
+                            ? `Order #${order.orderNumber} synced`
+                            : `Sync failed for #${order.orderNumber}`,
+                          { tone: ok ? "success" : "error" }
+                        );
+                      }}
                       className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 font-mono text-[11px] font-bold text-[#92400E]"
                     >
                       <CloudOff className="h-3 w-3" />

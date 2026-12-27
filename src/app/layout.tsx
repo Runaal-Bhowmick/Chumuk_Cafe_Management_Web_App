@@ -4,6 +4,7 @@ import "./globals.css";
 import { withBasePath } from "@/lib/basePath";
 import { CafeStoreProvider } from "@/lib/store";
 import { AppShell } from "@/components/AppShell";
+import { ToastProvider } from "@/components/ToastProvider";
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
@@ -71,9 +72,11 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#FBEADB] text-[#2D0A0A]">
-        <CafeStoreProvider>
-          <AppShell>{children}</AppShell>
-        </CafeStoreProvider>
+        <ToastProvider>
+          <CafeStoreProvider>
+            <AppShell>{children}</AppShell>
+          </CafeStoreProvider>
+        </ToastProvider>
       </body>
     </html>
   );
