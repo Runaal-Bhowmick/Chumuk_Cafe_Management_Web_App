@@ -283,8 +283,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </ul>
           </nav>
 
-          <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5">
-            <p className="font-mono text-[11px] uppercase tracking-wider text-[#6E4B43]">
+          <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5 text-center">
+            <p className="text-xs font-bold text-[#590505]">
+              ☕ Made By Runaal For Chumuk
+            </p>
+            <p className="mt-0.5 font-mono text-[11px] text-[#6E4B43]">
               {settings.cafeName} • PWA Ready
             </p>
           </div>
@@ -292,10 +295,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Main Content with smooth page transition */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 md:pb-10">
-        <div key={pathname} className="animate-page-enter">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-5 pb-28 sm:px-6 sm:pt-7 md:pb-10">
+        <div key={pathname} className="animate-page-enter flex-1">
           {children}
         </div>
+        <footer className="mt-8 border-t border-[#E5D1C1] pt-4 text-center">
+          <p className="text-xs font-bold text-[#590505]">
+            ☕ Made By Runaal For Chumuk
+          </p>
+        </footer>
       </main>
 
       {/* Mobile bottom tab bar */}
