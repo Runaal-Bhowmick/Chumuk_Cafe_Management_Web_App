@@ -164,10 +164,64 @@ function formatPaddedOrderNumber_(seq) {
   return s;
 }
 
+function formatDateKeyInSheetTz_(dateObj) {
+  if (typeof Utilities !== "undefined" && Utilities.formatDate) {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var tz = (ss && ss.getSpreadsheetTimeZone && ss.getSpreadsheetTimeZone()) || "Asia/Kolkata";
+    return Utilities.formatDate(dateObj, tz, "yyyy-MM-dd");
+  }
+  var m = dateObj.getMonth() + 1;
+  var d = dateObj.getDate();
+  return (
+    dateObj.getFullYear() +
+    "-" +
+    (m < 10 ? "0" + m : String(m)) +
+    "-" +
+    (d < 10 ? "0" + d : String(d))
+  );
+}
+
+function normalizeDateKey_(val) {
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return formatDateKeyInSheetTz_(val);
+  }
+  var s = String(val || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  var parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    return formatDateKeyInSheetTz_(parsed);
+  }
+  return "";
+}
+
+function normalizeIsoString_(val) {
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return val.toISOString();
+  }
+  var s = String(val || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s;
+  var parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.toISOString();
+  }
+  return s;
+}
+
+function normalizeOrderNumber_(val, seqFallback) {
+  var raw = String(val === undefined || val === null ? "" : val).trim();
+  if (/^\d{6,}$/.test(raw)) return raw;
+  var n = parseInt(raw, 10);
+  if (!n && seqFallback) n = parseInt(String(seqFallback), 10);
+  if (n > 0) return formatPaddedOrderNumber_(n);
+  return raw;
+}
+
 function getMonthKeyFromDateValue_(val) {
   if (val instanceof Date && !isNaN(val.getTime())) {
-    var m = val.getMonth() + 1;
-    return val.getFullYear() + "-" + (m < 10 ? "0" + m : String(m));
+    return formatDateKeyInSheetTz_(val).slice(0, 7);
   }
   var s = String(val || "").trim();
   if (/^\d{4}-\d{2}/.test(s)) {
@@ -175,8 +229,7 @@ function getMonthKeyFromDateValue_(val) {
   }
   var parsed = new Date(s);
   if (!isNaN(parsed.getTime())) {
-    var pm = parsed.getMonth() + 1;
-    return parsed.getFullYear() + "-" + (pm < 10 ? "0" + pm : String(pm));
+    return formatDateKeyInSheetTz_(parsed).slice(0, 7);
   }
   return "";
 }
@@ -198,7 +251,17 @@ function readConfigMap_() {
   var vals = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
   for (var i = 0; i < vals.length; i++) {
     var k = String(vals[i][0] || "").trim();
-    if (k) map[k] = String(vals[i][1] || "");
+    if (!k) continue;
+    var raw = vals[i][1];
+    if (k === "lastResetDate") {
+      map[k] = normalizeDateKey_(raw);
+    } else if (k === "lastArchivedMonth") {
+      map[k] = getMonthKeyFromDateValue_(raw);
+    } else if (k === "configUpdatedAt") {
+      map[k] = normalizeIsoString_(raw);
+    } else {
+      map[k] = String(raw === undefined || raw === null ? "" : raw);
+    }
   }
   return map;
 }
@@ -218,9 +281,17 @@ function writeConfigMap_(updates) {
     if (!Object.prototype.hasOwnProperty.call(updates, key)) continue;
     var val = String(updates[key] === undefined || updates[key] === null ? "" : updates[key]);
     if (rowIndexByKey[key]) {
-      sheet.getRange(rowIndexByKey[key], 2).setValue(val);
+      var cell = sheet.getRange(rowIndexByKey[key], 2);
+      if (typeof cell.setNumberFormat === "function") cell.setNumberFormat("@");
+      cell.setValue(val);
     } else {
       sheet.appendRow([key, val]);
+      var newRowIdx = sheet.getLastRow();
+      var newCell = sheet.getRange(newRowIdx, 2);
+      if (typeof newCell.setNumberFormat === "function") {
+        newCell.setNumberFormat("@");
+        newCell.setValue(val);
+      }
     }
   }
 }
@@ -384,8 +455,8 @@ function rowToLiveOrder_(r) {
   }
   return {
     id: String(r[0] || ""),
-    businessDate: String(r[1] || ""),
-    orderNumber: String(r[2] || ""),
+    businessDate: normalizeDateKey_(r[1]),
+    orderNumber: normalizeOrderNumber_(r[2], r[3]),
     orderSequence: Number(r[3] || 0),
     customerName: String(r[4] || ""),
     whatsappNumber: String(r[5] || ""),
@@ -396,9 +467,9 @@ function rowToLiveOrder_(r) {
     gstAmount: Number(r[10] || 0),
     total: Number(r[11] || 0),
     status: String(r[12] || "pending"),
-    createdAt: r[13] instanceof Date ? r[13].toISOString() : String(r[13] || ""),
-    completedAt: r[14] instanceof Date ? r[14].toISOString() : String(r[14] || "") || undefined,
-    updatedAt: r[15] instanceof Date ? r[15].toISOString() : String(r[15] || ""),
+    createdAt: normalizeIsoString_(r[13]),
+    completedAt: normalizeIsoString_(r[14]) || undefined,
+    updatedAt: normalizeIsoString_(r[15]),
     notes: String(r[16] || "") || undefined,
     sheetSyncStatus: "synced",
   };
@@ -407,8 +478,8 @@ function rowToLiveOrder_(r) {
 function liveOrderToRow_(o) {
   return [
     String(o.id || ""),
-    String(o.businessDate || ""),
-    String(o.orderNumber || ""),
+    normalizeDateKey_(o.businessDate) || String(o.businessDate || ""),
+    normalizeOrderNumber_(o.orderNumber, o.orderSequence),
     Number(o.orderSequence || 0),
     String(o.customerName || ""),
     String(o.whatsappNumber || ""),
@@ -427,11 +498,11 @@ function liveOrderToRow_(o) {
 }
 
 function rolloverIfNeeded_(clientBusinessDate) {
-  var todayKey = String(clientBusinessDate || "").trim();
+  var todayKey = normalizeDateKey_(clientBusinessDate);
   if (!todayKey) return readConfigMap_();
 
   var cfg = readConfigMap_();
-  var lastResetDate = String(cfg.lastResetDate || "");
+  var lastResetDate = normalizeDateKey_(cfg.lastResetDate);
 
   if (!lastResetDate) {
     writeConfigMap_({ lastResetDate: todayKey });
@@ -441,6 +512,7 @@ function rolloverIfNeeded_(clientBusinessDate) {
 
   // Only roll forward chronologically so clock skew near midnight never reverts a reset
   if (todayKey <= lastResetDate) {
+    cfg.lastResetDate = lastResetDate;
     return cfg;
   }
 
@@ -516,9 +588,11 @@ function getNextOrderSequence_(cfg) {
 }
 
 function upsertLiveOrder_(order, businessDate) {
-  var cfg = rolloverIfNeeded_(businessDate || order.businessDate);
-  var effectiveDate = String(cfg.lastResetDate || order.businessDate || "");
-  if (order.businessDate && effectiveDate && order.businessDate < effectiveDate) {
+  var normalizedOrderDate = normalizeDateKey_(order && order.businessDate);
+  var normalizedReqDate = normalizeDateKey_(businessDate);
+  var cfg = rolloverIfNeeded_(normalizedReqDate || normalizedOrderDate);
+  var effectiveDate = normalizeDateKey_(cfg.lastResetDate) || normalizedReqDate || normalizedOrderDate;
+  if (normalizedOrderDate && effectiveDate && normalizedOrderDate < effectiveDate) {
     if (order.status === "completed") {
       appendSalesLedgerIfMissing_(order);
       archiveCompletedMonthsIfNeeded_(effectiveDate, false);
@@ -549,8 +623,8 @@ function upsertLiveOrder_(order, businessDate) {
   }
 
   var savedOrder = JSON.parse(JSON.stringify(order));
-  savedOrder.businessDate = savedOrder.businessDate || effectiveDate;
-  savedOrder.updatedAt = savedOrder.updatedAt || new Date().toISOString();
+  savedOrder.businessDate = normalizedOrderDate || effectiveDate;
+  savedOrder.updatedAt = normalizeIsoString_(savedOrder.updatedAt) || new Date().toISOString();
 
   if (savedOrder.deleted) {
     if (matchRowIndex > 0 && existingOrder) {
@@ -920,7 +994,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 3,
+        syncVersion: 4,
       });
     }
 

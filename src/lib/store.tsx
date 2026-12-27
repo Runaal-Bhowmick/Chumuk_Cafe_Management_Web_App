@@ -514,6 +514,32 @@ function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function normalizeDateKey(raw?: string): string {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    return getLocalDateKey(parsed);
+  }
+  return "";
+}
+
+function normalizeRemoteOrder(order: Order): Order {
+  const cleanDate = normalizeDateKey(order.businessDate);
+  const rawNum = String(order.orderNumber || "").trim();
+  const cleanNum = /^\d{6,}$/.test(rawNum)
+    ? rawNum
+    : formatOrderNumber(order.orderSequence || Number(rawNum) || 1);
+  return {
+    ...order,
+    businessDate: cleanDate || order.businessDate,
+    orderNumber: cleanNum,
+    sheetSyncStatus: "synced",
+  };
+}
+
 export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const snapshot = useSyncExternalStore(
     subscribeStore,
@@ -549,8 +575,15 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const inFlightOrderIdsRef = useRef<Set<string>>(new Set());
   const inFlightMenuIdsRef = useRef<Set<string>>(new Set());
   const inFlightFavouriteIdsRef = useRef<Set<string>>(new Set());
+  const syncEpochRef = useRef(0);
+  const recentlyLocalOrdersRef = useRef<Map<string, number>>(new Map());
   const isSyncingRef = useRef(false);
   const didInitialPushRef = useRef<string>("");
+
+  const markLocalOrderTouched = useCallback((orderId: string) => {
+    syncEpochRef.current += 1;
+    recentlyLocalOrdersRef.current.set(orderId, Date.now());
+  }, []);
 
   const isStandalone =
     installedOverride ||
@@ -564,6 +597,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     if (!scriptUrl) return false;
 
     inFlightOrderIdsRef.current.add(order.id);
+    markLocalOrderTouched(order.id);
     try {
       const res = await syncOrderUpsertToSheet(
         scriptUrl,
@@ -571,9 +605,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         snap.businessDate || getLocalDateKey()
       );
       if (res.ok) {
+        markLocalOrderTouched(order.id);
         updateStoreState((curr) => {
           const canonical = res.order
-            ? { ...res.order, sheetSyncStatus: "synced" as const }
+            ? normalizeRemoteOrder(res.order)
             : undefined;
           const nextOrders =
             res.stale || res.deleted
@@ -623,7 +658,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     } finally {
       inFlightOrderIdsRef.current.delete(order.id);
     }
-  }, []);
+  }, [markLocalOrderTouched]);
 
   const scheduleOrderSync = useCallback(
     (orderId: string, immediate = false) => {
@@ -676,15 +711,21 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyRemoteSyncState = useCallback(
-    (remote: Awaited<ReturnType<typeof fetchRemoteSyncState>>) => {
+    (
+      remote: Awaited<ReturnType<typeof fetchRemoteSyncState>>,
+      options?: { allowRemoteRemoval?: boolean }
+    ) => {
       if (!remote.ok) return;
+      const allowRemoteRemoval = options?.allowRemoteRemoval ?? true;
+      const nowMs = Date.now();
 
       updateStoreState((curr) => {
         let working = curr;
         const todayKey = getLocalDateKey();
+        const remoteResetDate = normalizeDateKey(remote.lastResetDate);
         const effectiveDate =
-          remote.lastResetDate && remote.lastResetDate > working.businessDate
-            ? remote.lastResetDate
+          remoteResetDate && remoteResetDate > working.businessDate
+            ? remoteResetDate
             : todayKey > working.businessDate
             ? todayKey
             : working.businessDate;
@@ -700,7 +741,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           pendingUploadSet.add(id);
         }
 
-        for (const remoteOrder of remote.liveOrders || []) {
+        for (const rawRemoteOrder of remote.liveOrders || []) {
+          const remoteOrder = normalizeRemoteOrder(rawRemoteOrder);
           if (
             remoteOrder.businessDate &&
             effectiveDate &&
@@ -708,27 +750,26 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           ) {
             continue;
           }
-          orderMap.set(remoteOrder.id, {
-            ...remoteOrder,
-            sheetSyncStatus: "synced",
-          });
+          orderMap.set(remoteOrder.id, remoteOrder);
         }
 
         for (const localOrder of working.orders) {
-          if (
-            localOrder.businessDate &&
-            effectiveDate &&
-            localOrder.businessDate < effectiveDate
-          ) {
+          const localDate = normalizeDateKey(localOrder.businessDate);
+          if (localDate && effectiveDate && localDate < effectiveDate) {
             continue;
           }
           const remoteOrder = orderMap.get(localOrder.id);
           if (!remoteOrder) {
-            // Keep locally created orders that haven't uploaded yet (unless already deleted)
+            const touchedRecently =
+              nowMs - (recentlyLocalOrdersRef.current.get(localOrder.id) || 0) <
+              15000;
+            // Keep locally created orders that haven't synced or were touched concurrently with an in-flight poll
             if (
               !localOrder.deleted &&
               (localOrder.sheetSyncStatus !== "synced" ||
-                pendingUploadSet.has(localOrder.id))
+                pendingUploadSet.has(localOrder.id) ||
+                !allowRemoteRemoval ||
+                touchedRecently)
             ) {
               orderMap.set(localOrder.id, localOrder);
             }
@@ -880,6 +921,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
       // First push any locally-modified unsynced items/orders
       if (didInitialPushRef.current !== scriptUrl) {
+        const pushStartEpoch = syncEpochRef.current;
         const pushRes = await pushAllStateToSheet(scriptUrl, {
           businessDate: todayKey,
           menuItems: snap.allMenuItems,
@@ -888,7 +930,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         });
         if (pushRes.ok) {
           didInitialPushRef.current = scriptUrl;
-          applyRemoteSyncState(pushRes);
+          applyRemoteSyncState(pushRes, {
+            allowRemoteRemoval: syncEpochRef.current === pushStartEpoch,
+          });
           setLiveSyncStatus({
             state: "synced",
             lastSyncedAt: new Date().toLocaleTimeString("en-IN", {
@@ -901,16 +945,22 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const unsynced = snap.orders.filter(
-          (o) => o.sheetSyncStatus !== "synced" && !orderDebounceRef.current.has(o.id)
+          (o) =>
+            o.sheetSyncStatus !== "synced" &&
+            !orderDebounceRef.current.has(o.id) &&
+            !inFlightOrderIdsRef.current.has(o.id)
         );
         for (const o of unsynced) {
           await pushOrderUp(o);
         }
       }
 
+      const pollStartEpoch = syncEpochRef.current;
       const remote = await fetchRemoteSyncState(scriptUrl, todayKey);
       if (remote.ok) {
-        applyRemoteSyncState(remote);
+        applyRemoteSyncState(remote, {
+          allowRemoteRemoval: syncEpochRef.current === pollStartEpoch,
+        });
         setLiveSyncStatus({
           state: "synced",
           lastSyncedAt: new Date().toLocaleTimeString("en-IN", {
@@ -1287,14 +1337,16 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         };
       });
 
+      markLocalOrderTouched(created.id);
       scheduleOrderSync(created.id, true);
       return created;
     },
-    [scheduleOrderSync]
+    [markLocalOrderTouched, scheduleOrderSync]
   );
 
   const mutatePendingOrderItems = useCallback(
     (orderId: string, transform: (items: OrderItem[]) => OrderItem[]) => {
+      markLocalOrderTouched(orderId);
       const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
         ...curr,
@@ -1317,7 +1369,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       }));
       scheduleOrderSync(orderId, false);
     },
-    [scheduleOrderSync]
+    [markLocalOrderTouched, scheduleOrderSync]
   );
 
   const updatePendingOrderItemQty = useCallback(
@@ -1377,6 +1429,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         Pick<Order, "paymentMethod" | "customerName" | "whatsappNumber" | "notes">
       >
     ) => {
+      markLocalOrderTouched(orderId);
       const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
         ...curr,
@@ -1395,7 +1448,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       }));
       scheduleOrderSync(orderId, false);
     },
-    [scheduleOrderSync]
+    [markLocalOrderTouched, scheduleOrderSync]
   );
 
   const updatePendingOrderPaymentMethod = useCallback(
@@ -1424,6 +1477,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const deletePendingOrder = useCallback(
     (orderId: string) => {
+      markLocalOrderTouched(orderId);
       const pendingTimer = orderDebounceRef.current.get(orderId);
       if (pendingTimer) {
         clearTimeout(pendingTimer);
@@ -1460,11 +1514,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         void pushOrderUp(tombstone);
       }
     },
-    [pushOrderUp]
+    [markLocalOrderTouched, pushOrderUp]
   );
 
   const markOrderAsPaid = useCallback(
     async (orderId: string): Promise<Order | undefined> => {
+      markLocalOrderTouched(orderId);
       const pendingTimer = orderDebounceRef.current.get(orderId);
       if (pendingTimer) {
         clearTimeout(pendingTimer);
@@ -1506,7 +1561,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
       return completedOrder;
     },
-    [pushOrderUp]
+    [markLocalOrderTouched, pushOrderUp]
   );
 
   const retrySheetSync = useCallback(

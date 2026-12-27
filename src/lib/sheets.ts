@@ -405,9 +405,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 3
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v3)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs to enable 2-Workbook Sync.`,
+          data.syncVersion && data.syncVersion >= 4
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v4)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (New version) to install the latest sync fix.`,
       };
     }
     return {
