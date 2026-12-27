@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   HelpCircle,
   History,
   Home,
+  LogOut,
   Menu,
   Plus,
   ReceiptText,
@@ -18,6 +19,9 @@ import {
 } from "lucide-react";
 import { withBasePath } from "@/lib/basePath";
 import { useCafeStore } from "@/lib/store";
+import { LoginScreen } from "./LoginScreen";
+import { OpeningIntro } from "./OpeningIntro";
+import { useToast } from "./ToastProvider";
 
 const NAV_LINKS = [
   {
@@ -73,12 +77,19 @@ const TABS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [introDone, setIntroDone] = useState(false);
   const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
   const drawerOpen = drawerOpenPath === pathname;
   const setDrawerOpen = (open: boolean) =>
     setDrawerOpenPath(open ? pathname : null);
-  const { settings, pendingOrders } = useCafeStore();
+  const { hydrated, isAuthenticated, authUser, logout, settings, pendingOrders } =
+    useCafeStore();
+  const { showToast } = useToast();
   const activeLogoSrc = withBasePath(settings.logoImageUrl.trim() || "/logo.jpg");
+
+  const handleIntroComplete = useCallback(() => {
+    setIntroDone(true);
+  }, []);
 
   // Register PWA Service Worker
   useEffect(() => {
@@ -102,6 +113,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [drawerOpen]);
 
   return (
+    <>
+      {!introDone && <OpeningIntro onComplete={handleIntroComplete} />}
+
+      {!hydrated ? (
+        <div className="min-h-screen bg-[#FBEADB]" aria-busy="true" />
+      ) : !isAuthenticated ? (
+        introDone ? (
+          <LoginScreen />
+        ) : (
+          <div className="min-h-screen bg-[#FBEADB]" aria-busy="true" />
+        )
+      ) : (
     <div className="min-h-screen flex flex-col bg-[#FBEADB] text-[#2D0A0A]">
       {/* Dedicated Permanent Header */}
       <header className="sticky top-0 z-40 w-full border-b border-[#E5D1C1] bg-[#FFF9F2]/95 backdrop-blur-md">
@@ -283,13 +306,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </ul>
           </nav>
 
-          <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5 text-center">
-            <p className="text-xs font-bold text-[#590505]">
-              ☕ Made By Runaal For Chumuk
-            </p>
-            <p className="mt-0.5 font-mono text-[11px] text-[#6E4B43]">
-              {settings.cafeName} • PWA Ready
-            </p>
+          <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5 text-center space-y-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(false);
+                logout();
+                showToast("Signed out cleanly", { tone: "info" });
+              }}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#590505]/25 bg-[#FFF9F2] px-3.5 py-2 text-xs font-extrabold text-[#590505] hover:bg-[#FDECD7]"
+            >
+              <LogOut className="h-3.5 w-3.5 text-[#D4802A]" />
+              <span>Log Out ({authUser || "admin"})</span>
+            </button>
+            <div>
+              <p className="text-xs font-bold text-[#590505]">
+                ☕ Made By Runaal For Chumuk
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-[#6E4B43]">
+                {settings.cafeName} • PWA Ready
+              </p>
+            </div>
           </div>
         </aside>
       </div>
@@ -331,5 +368,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
       </nav>
     </div>
+      )}
+    </>
   );
 }

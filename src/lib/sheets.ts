@@ -57,12 +57,14 @@ export async function syncOrderUpsertToSheet(
   order?: Order;
   nextOrderSequence?: number;
   stale?: boolean;
+  deleted?: boolean;
   error?: string;
 }> {
   const res = await postToAppsScript<{
     order?: Order;
     nextOrderSequence?: number;
     stale?: boolean;
+    deleted?: boolean;
   }>(scriptUrl, {
     action: "upsert_order",
     businessDate,
@@ -73,6 +75,7 @@ export async function syncOrderUpsertToSheet(
     order: res.data?.order,
     nextOrderSequence: res.data?.nextOrderSequence,
     stale: res.data?.stale,
+    deleted: res.data?.deleted,
     error: res.error,
   };
 }

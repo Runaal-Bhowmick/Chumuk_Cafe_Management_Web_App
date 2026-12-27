@@ -47,7 +47,11 @@ const STORAGE_KEYS = {
   ORDERS: "chumuk_orders_v1",
   ARCHIVED_ORDERS: "chumuk_archived_orders_v2",
   SETTINGS: "chumuk_settings_v1",
+  AUTH_SESSION: "chumuk_auth_session_v1",
 } as const;
+
+export const DEFAULT_AUTH_USERNAME = "admin";
+export const DEFAULT_AUTH_PASSWORD = "chumuk@cafe";
 
 const BROADCAST_CHANNEL_NAME = "chumuk_cafe_sync_v1";
 
@@ -63,6 +67,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   archiveSpreadsheetInput: "",
   nextOrderSequence: 1,
   configUpdatedAt: "",
+  authUsername: DEFAULT_AUTH_USERNAME,
+  authPassword: DEFAULT_AUTH_PASSWORD,
 };
 
 const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
@@ -117,6 +123,8 @@ interface PersistedSnapshot {
   orders: Order[];
   archivedOrders: Order[];
   settings: AppSettings;
+  isAuthenticated: boolean;
+  authUser: string;
 }
 
 const SERVER_SNAPSHOT: PersistedSnapshot = {
@@ -128,6 +136,8 @@ const SERVER_SNAPSHOT: PersistedSnapshot = {
   orders: [],
   archivedOrders: [],
   settings: DEFAULT_SETTINGS,
+  isAuthenticated: false,
+  authUser: "",
 };
 
 let clientSnapshot: PersistedSnapshot | null = null;
@@ -182,9 +192,11 @@ function applyRolloverToSnapshot(
     return { next: snap, didRollover: false };
   }
 
-  const prevCompleted = snap.orders.filter((o) => o.status === "completed");
+  const prevCompleted = snap.orders.filter(
+    (o) => !o.deleted && o.status === "completed"
+  );
   const keptOrders = snap.orders.filter(
-    (o) => !o.businessDate || o.businessDate >= targetBusinessDate
+    (o) => !o.deleted && (!o.businessDate || o.businessDate >= targetBusinessDate)
   );
 
   // Merge today's completed orders into current-month cache
@@ -234,6 +246,27 @@ function loadClientSnapshot(): PersistedSnapshot {
   let storedBusinessDate =
     window.localStorage.getItem(STORAGE_KEYS.BUSINESS_DATE) || todayKey;
 
+  let isAuthenticated = false;
+  let authUser = "";
+  try {
+    const rawSession =
+      window.sessionStorage.getItem(STORAGE_KEYS.AUTH_SESSION) ||
+      window.localStorage.getItem(STORAGE_KEYS.AUTH_SESSION);
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as {
+        authenticated?: boolean;
+        username?: string;
+      };
+      if (parsed?.authenticated) {
+        isAuthenticated = true;
+        authUser = parsed.username || DEFAULT_AUTH_USERNAME;
+      }
+    }
+  } catch {
+    isAuthenticated = false;
+    authUser = "";
+  }
+
   if (!initialized && loadedMenu.length === 0) {
     const now = new Date().toISOString();
     loadedMenu = STARTER_MENU_ITEMS.map((item) => ({
@@ -271,6 +304,8 @@ function loadClientSnapshot(): PersistedSnapshot {
     orders: normalizedOrders,
     archivedOrders: loadedArchived,
     settings: loadedSettings,
+    isAuthenticated,
+    authUser,
   };
 
   // Automatic 12 AM rollover if opening the app on a new day
@@ -373,6 +408,8 @@ export interface LiveSyncStatus {
 interface CafeStoreContextValue {
   hydrated: boolean;
   mountedAtMs: number;
+  isAuthenticated: boolean;
+  authUser: string;
   businessDate: string;
   menuItems: MenuItem[];
   favourites: FavouriteCustomer[];
@@ -435,6 +472,7 @@ interface CafeStoreContextValue {
     patch: { customerName?: string; whatsappNumber?: string }
   ) => void;
   updatePendingOrderNotes: (orderId: string, notes: string) => void;
+  deletePendingOrder: (orderId: string) => void;
   markOrderAsPaid: (orderId: string) => Promise<Order | undefined>;
   retrySheetSync: (orderId: string) => Promise<boolean>;
   syncAllPendingToSheet: () => Promise<{ synced: number; failed: number }>;
@@ -456,6 +494,12 @@ interface CafeStoreContextValue {
     error?: string;
   }>;
   updateSettings: (patch: Partial<AppSettings>) => void;
+  login: (
+    username: string,
+    password: string,
+    rememberDevice?: boolean
+  ) => { ok: boolean; error?: string };
+  logout: () => void;
   resetDemoMenu: () => void;
   importBackupData: (rawJson: string) => { ok: boolean; message: string };
   exportBackupData: () => string;
@@ -480,6 +524,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const {
     hydrated,
     mountedAtMs,
+    isAuthenticated,
+    authUser,
     businessDate,
     allMenuItems,
     allFavourites,
@@ -529,15 +575,16 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           const canonical = res.order
             ? { ...res.order, sheetSyncStatus: "synced" as const }
             : undefined;
-          const nextOrders = res.stale
-            ? curr.orders.filter((o) => o.id !== order.id)
-            : curr.orders.map((o) =>
-                o.id === order.id
-                  ? canonical && o.updatedAt <= canonical.updatedAt
-                    ? canonical
-                    : { ...o, sheetSyncStatus: "synced" as const, sheetSyncError: undefined }
-                  : o
-              );
+          const nextOrders =
+            res.stale || res.deleted
+              ? curr.orders.filter((o) => o.id !== order.id)
+              : curr.orders.map((o) =>
+                  o.id === order.id
+                    ? canonical && o.updatedAt <= canonical.updatedAt
+                      ? canonical
+                      : { ...o, sheetSyncStatus: "synced" as const, sheetSyncError: undefined }
+                    : o
+                );
           const nextSeq = Math.max(
             curr.settings.nextOrderSequence,
             res.nextOrderSequence || 0
@@ -677,16 +724,18 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           }
           const remoteOrder = orderMap.get(localOrder.id);
           if (!remoteOrder) {
-            // Keep locally created orders that haven't uploaded yet
+            // Keep locally created orders that haven't uploaded yet (unless already deleted)
             if (
-              localOrder.sheetSyncStatus !== "synced" ||
-              pendingUploadSet.has(localOrder.id)
+              !localOrder.deleted &&
+              (localOrder.sheetSyncStatus !== "synced" ||
+                pendingUploadSet.has(localOrder.id))
             ) {
               orderMap.set(localOrder.id, localOrder);
             }
           } else if (
             pendingUploadSet.has(localOrder.id) ||
-            localOrder.updatedAt > remoteOrder.updatedAt
+            localOrder.updatedAt > remoteOrder.updatedAt ||
+            (localOrder.deleted && localOrder.updatedAt >= remoteOrder.updatedAt)
           ) {
             orderMap.set(localOrder.id, localOrder);
           }
@@ -835,7 +884,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           businessDate: todayKey,
           menuItems: snap.allMenuItems,
           favouriteCustomers: snap.allFavourites,
-          orders: snap.orders,
+          orders: snap.orders.filter((o) => !o.deleted),
         });
         if (pushRes.ok) {
           didInitialPushRef.current = scriptUrl;
@@ -1373,6 +1422,47 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [mutatePendingOrderFields]
   );
 
+  const deletePendingOrder = useCallback(
+    (orderId: string) => {
+      const pendingTimer = orderDebounceRef.current.get(orderId);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        orderDebounceRef.current.delete(orderId);
+      }
+
+      const nowIso = new Date().toISOString();
+      let tombstone: Order | undefined;
+      let hasSheetUrl = false;
+
+      updateStoreState((curr) => {
+        const target = curr.orders.find((o) => o.id === orderId);
+        if (!target || target.status !== "pending") return curr;
+        hasSheetUrl = Boolean(curr.settings.googleScriptUrl.trim());
+        if (!hasSheetUrl) {
+          return {
+            ...curr,
+            orders: curr.orders.filter((o) => o.id !== orderId),
+          };
+        }
+        tombstone = {
+          ...target,
+          deleted: true,
+          updatedAt: nowIso,
+          sheetSyncStatus: "pending",
+        };
+        return {
+          ...curr,
+          orders: curr.orders.map((o) => (o.id === orderId ? tombstone! : o)),
+        };
+      });
+
+      if (hasSheetUrl && tombstone) {
+        void pushOrderUp(tombstone);
+      }
+    },
+    [pushOrderUp]
+  );
+
   const markOrderAsPaid = useCallback(
     async (orderId: string): Promise<Order | undefined> => {
       const pendingTimer = orderDebounceRef.current.get(orderId);
@@ -1523,6 +1613,59 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const login = useCallback(
+    (username: string, password: string, rememberDevice = false) => {
+      const snap = loadClientSnapshot();
+      const expectedUser = (
+        snap.settings.authUsername || DEFAULT_AUTH_USERNAME
+      ).trim();
+      const expectedPass =
+        snap.settings.authPassword || DEFAULT_AUTH_PASSWORD;
+
+      if (username.trim() !== expectedUser || password !== expectedPass) {
+        return { ok: false, error: "Invalid username or password." };
+      }
+
+      const payload = JSON.stringify({
+        authenticated: true,
+        username: expectedUser,
+        loggedInAt: new Date().toISOString(),
+      });
+      try {
+        window.sessionStorage.setItem(STORAGE_KEYS.AUTH_SESSION, payload);
+        if (rememberDevice) {
+          window.localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, payload);
+        } else {
+          window.localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+        }
+      } catch {
+        // ignore storage quota errors
+      }
+
+      updateStoreState((curr) => ({
+        ...curr,
+        isAuthenticated: true,
+        authUser: expectedUser,
+      }));
+      return { ok: true };
+    },
+    []
+  );
+
+  const logout = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+      window.localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+    } catch {
+      // ignore
+    }
+    updateStoreState((curr) => ({
+      ...curr,
+      isAuthenticated: false,
+      authUser: "",
+    }));
+  }, []);
+
   const resetDemoMenu = useCallback(() => {
     const now = new Date().toISOString();
     const seeded: MenuItem[] = STARTER_MENU_ITEMS.map((item) => ({
@@ -1546,7 +1689,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         businessDate: snap.businessDate,
         menuItems: snap.allMenuItems.filter((m) => !m.deleted),
         favourites: snap.allFavourites.filter((f) => !f.deleted),
-        orders: snap.orders,
+        orders: snap.orders.filter((o) => !o.deleted),
         archivedOrders: snap.archivedOrders,
         settings: snap.settings,
       },
@@ -1609,14 +1752,19 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [allFavourites]
   );
 
-  const pendingOrders = useMemo(
-    () => orders.filter((o) => o.status === "pending"),
+  const visibleOrders = useMemo(
+    () => orders.filter((o) => !o.deleted),
     [orders]
   );
 
+  const pendingOrders = useMemo(
+    () => visibleOrders.filter((o) => o.status === "pending"),
+    [visibleOrders]
+  );
+
   const completedOrders = useMemo(
-    () => orders.filter((o) => o.status === "completed"),
-    [orders]
+    () => visibleOrders.filter((o) => o.status === "completed"),
+    [visibleOrders]
   );
 
   const { todayRevenue, todayCompletedCount } = useMemo(() => {
@@ -1647,10 +1795,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const value: CafeStoreContextValue = {
     hydrated,
     mountedAtMs,
+    isAuthenticated,
+    authUser,
     businessDate,
     menuItems,
     favourites,
-    orders,
+    orders: visibleOrders,
     pendingOrders,
     completedOrders,
     archivedOrders,
@@ -1678,6 +1828,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     updatePendingOrderPaymentMethod,
     updatePendingOrderCustomer,
     updatePendingOrderNotes,
+    deletePendingOrder,
     markOrderAsPaid,
     retrySheetSync,
     syncAllPendingToSheet,
@@ -1685,6 +1836,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     fetchArchiveLedger,
     archiveFinishedMonthsNow,
     updateSettings,
+    login,
+    logout,
     resetDemoMenu,
     importBackupData,
     exportBackupData,

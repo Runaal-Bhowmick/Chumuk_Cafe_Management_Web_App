@@ -7,6 +7,8 @@ import {
   Copy,
   Download,
   Link2,
+  Lock,
+  LogOut,
   RefreshCw,
   RotateCcw,
   Save,
@@ -16,7 +18,11 @@ import {
 import { withBasePath } from "@/lib/basePath";
 import { formatOrderNumber } from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
-import { useCafeStore } from "@/lib/store";
+import {
+  DEFAULT_AUTH_PASSWORD,
+  DEFAULT_AUTH_USERNAME,
+  useCafeStore,
+} from "@/lib/store";
 import { useToast } from "@/components/ToastProvider";
 
 interface SettingsDraft {
@@ -30,11 +36,15 @@ interface SettingsDraft {
   googleScriptUrl?: string;
   archiveSpreadsheetInput?: string;
   nextOrderSequence?: string;
+  authUsername?: string;
+  authPassword?: string;
 }
 
 export default function SettingsPage() {
   const {
     settings,
+    authUser,
+    logout,
     liveSyncStatus,
     syncNow,
     updateSettings,
@@ -64,6 +74,10 @@ export default function SettingsPage() {
     draft.archiveSpreadsheetInput ?? settings.archiveSpreadsheetInput;
   const nextOrderSequence =
     draft.nextOrderSequence ?? String(settings.nextOrderSequence);
+  const authUsername =
+    draft.authUsername ?? (settings.authUsername || DEFAULT_AUTH_USERNAME);
+  const authPassword =
+    draft.authPassword ?? (settings.authPassword || DEFAULT_AUTH_PASSWORD);
 
   const [savedBanner, setSavedBanner] = useState(false);
   const [testingSheet, setTestingSheet] = useState(false);
@@ -91,6 +105,8 @@ export default function SettingsPage() {
       googleScriptUrl: googleScriptUrl.trim(),
       archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
       nextOrderSequence: parsedSeq,
+      authUsername: authUsername.trim() || DEFAULT_AUTH_USERNAME,
+      authPassword: authPassword || DEFAULT_AUTH_PASSWORD,
     });
     setDraft({});
     setSavedBanner(true);
@@ -565,6 +581,70 @@ export default function SettingsPage() {
               {sheetStatus.message}
             </p>
           )}
+        </section>
+
+        {/* Login & Security */}
+        <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Lock className="h-4 w-4 text-[#590505]" />
+              <h2 className="text-base font-extrabold text-[#590505]">
+                Login &amp; Security
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                showToast("Signed out cleanly", { tone: "info" });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#590505]/25 bg-[#FBEADB] px-3 py-1.5 text-xs font-bold text-[#590505] hover:bg-[#FDECD7]"
+            >
+              <LogOut className="h-3.5 w-3.5 text-[#D4802A]" />
+              <span>Log Out ({authUser || "admin"})</span>
+            </button>
+          </div>
+          <p className="text-xs text-[#6E4B43]">
+            Defaults: Username <code>{DEFAULT_AUTH_USERNAME}</code> • Password{" "}
+            <code>{DEFAULT_AUTH_PASSWORD}</code>. Update below and click{" "}
+            <strong>Save Settings</strong> if you want custom credentials.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="settings-auth-username"
+                className="mb-1 block text-xs font-bold text-[#2D0A0A]"
+              >
+                Login Username
+              </label>
+              <input
+                id="settings-auth-username"
+                type="text"
+                value={authUsername}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, authUsername: e.target.value }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="settings-auth-password"
+                className="mb-1 block text-xs font-bold text-[#2D0A0A]"
+              >
+                Login Password
+              </label>
+              <input
+                id="settings-auth-password"
+                type="password"
+                value={authPassword}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, authPassword: e.target.value }))
+                }
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+          </div>
         </section>
 
         <button

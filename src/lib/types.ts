@@ -54,6 +54,7 @@ export interface Order {
   updatedAt: string;
   sheetSyncStatus: SheetSyncStatus;
   sheetSyncError?: string;
+  deleted?: boolean;
 }
 
 export interface AppSettings {
@@ -68,6 +69,8 @@ export interface AppSettings {
   archiveSpreadsheetInput: string;
   nextOrderSequence: number;
   configUpdatedAt: string;
+  authUsername?: string;
+  authPassword?: string;
 }
 
 export interface SheetLedgerRow {

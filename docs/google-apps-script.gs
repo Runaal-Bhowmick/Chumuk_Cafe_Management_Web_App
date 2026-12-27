@@ -552,6 +552,18 @@ function upsertLiveOrder_(order, businessDate) {
   savedOrder.businessDate = savedOrder.businessDate || effectiveDate;
   savedOrder.updatedAt = savedOrder.updatedAt || new Date().toISOString();
 
+  if (savedOrder.deleted) {
+    if (matchRowIndex > 0 && existingOrder) {
+      if (existingOrder.updatedAt && savedOrder.updatedAt < existingOrder.updatedAt) {
+        return { order: existingOrder, nextOrderSequence: getNextOrderSequence_(cfg) };
+      }
+      liveSheet.deleteRow(matchRowIndex);
+    }
+    var seqAfterDelete = Math.max(getNextOrderSequence_(cfg), (savedOrder.orderSequence || 0) + 1);
+    writeConfigMap_({ nextOrderSequence: seqAfterDelete });
+    return { order: savedOrder, nextOrderSequence: seqAfterDelete, deleted: true };
+  }
+
   if (matchRowIndex > 0 && existingOrder) {
     if (existingOrder.updatedAt && savedOrder.updatedAt < existingOrder.updatedAt) {
       savedOrder = existingOrder;
@@ -809,6 +821,7 @@ function doPost(e) {
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
+        deleted: Boolean(res.deleted),
       });
     }
 

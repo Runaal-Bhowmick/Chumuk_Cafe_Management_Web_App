@@ -41,6 +41,7 @@ export default function OrdersAndBillingPage() {
     updatePendingOrderPaymentMethod,
     updatePendingOrderCustomer,
     updatePendingOrderNotes,
+    deletePendingOrder,
     retrySheetSync,
   } = useCafeStore();
   const { showToast } = useToast();
@@ -645,24 +646,47 @@ export default function OrdersAndBillingPage() {
                     </div>
                   </div>
 
-                  {/* Footer Action: Complete Payment */}
-                  <div className="flex items-center justify-between border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3">
-                    <span className="text-xs font-medium text-[#6E4B43]">
+                  {/* Footer Action: Delete Order + Complete Payment */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3">
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#6E4B43]">
                       {order.items
                         .slice(0, 3)
                         .map((i) => `${i.name}×${i.quantity}`)
                         .join(", ")}
                       {order.items.length > 3 ? "..." : ""}
                     </span>
-                    <button
-                      type="button"
-                      disabled={order.items.length === 0}
-                      onClick={() => setInvoiceOrderId(order.id)}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-40"
-                    >
-                      <ReceiptText className="h-4 w-4 text-[#D4802A]" />
-                      <span>Complete Payment</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (expandedOrderId === order.id) {
+                            setExpandedOrderId(null);
+                          }
+                          if (invoiceOrderId === order.id) {
+                            setInvoiceOrderId(null);
+                          }
+                          deletePendingOrder(order.id);
+                          showToast(`Deleted Order #${order.orderNumber}`, {
+                            detail: order.customerName,
+                            tone: "info",
+                          });
+                        }}
+                        aria-label={`Delete Order #${order.orderNumber}`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EF4444]/35 bg-[#FEE2E2]/80 px-3.5 py-2.5 text-xs font-extrabold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Delete Order</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={order.items.length === 0}
+                        onClick={() => setInvoiceOrderId(order.id)}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-40"
+                      >
+                        <ReceiptText className="h-4 w-4 text-[#D4802A]" />
+                        <span>Complete Payment</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

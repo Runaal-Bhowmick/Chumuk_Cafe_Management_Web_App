@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, JetBrains_Mono, Lobster, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { withBasePath } from "@/lib/basePath";
 import { CafeStoreProvider } from "@/lib/store";
@@ -22,6 +22,12 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+});
+
+const lobster = Lobster({
+  variable: "--font-script",
+  subsets: ["latin"],
+  weight: "400",
 });
 
 export const metadata: Metadata = {
@@ -69,7 +75,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} ${lobster.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#FBEADB] text-[#2D0A0A]">
         <ToastProvider>
