@@ -18,6 +18,7 @@ import {
 } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
+import { HoldConfirmButton } from "./HoldConfirmButton";
 import { useToast } from "./ToastProvider";
 
 interface InvoiceModalProps {
@@ -246,7 +247,7 @@ export function InvoiceModal({
           </div>
 
           {/* Phase 5 & Phase 6 Action Buttons */}
-          <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+          <div className="flex flex-col gap-3 pt-1">
             {whatsappUrl ? (
               <a
                 href={whatsappUrl}
@@ -258,7 +259,7 @@ export function InvoiceModal({
                     { tone: "info" }
                   )
                 }
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#0B5C45] bg-[#E8F6EF] px-4 py-3 text-sm font-extrabold text-[#590505] transition-colors hover:bg-[#D5EFE2]"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#0B5C45] bg-[#E8F6EF] px-4 py-3 text-sm font-extrabold text-[#590505] transition-colors hover:bg-[#D5EFE2]"
               >
                 <MessageCircle className="h-4 w-4 text-[#0B5C45]" />
                 <span>Send via WhatsApp</span>
@@ -268,26 +269,34 @@ export function InvoiceModal({
               <button
                 type="button"
                 disabled
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#E5D1C1] bg-[#F2DFCF] px-4 py-3 text-sm font-bold text-[#96736A]"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#E5D1C1] bg-[#F2DFCF] px-4 py-3 text-sm font-bold text-[#96736A]"
               >
                 Invalid WhatsApp Number
               </button>
             )}
 
             {effectiveOrder.status === "pending" && (
-              <button
-                type="button"
+              <HoldConfirmButton
+                label={submitting ? "Completing..." : "Mark as Paid"}
+                holdingLabel="Confirming Payment..."
+                hintText="Hold"
                 disabled={submitting || effectiveOrder.items.length === 0}
-                onClick={handleMarkPaid}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#590505] px-4 py-3 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-50"
-              >
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="h-4 w-4 text-[#D4802A]" />
-                )}
-                <span>Mark as Paid</span>
-              </button>
+                onComplete={() => void handleMarkPaid()}
+                onReleaseEarly={() =>
+                  showToast("Hold Mark as Paid briefly to confirm", {
+                    tone: "info",
+                    durationMs: 1700,
+                  })
+                }
+                icon={
+                  submitting ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-[#D4802A]" />
+                  ) : (
+                    <CheckCircle2 className="h-5 w-5 text-[#D4802A]" />
+                  )
+                }
+                className="w-full min-h-[4rem] rounded-2xl px-5 py-4 text-base font-extrabold sm:text-lg"
+              />
             )}
           </div>
         </div>

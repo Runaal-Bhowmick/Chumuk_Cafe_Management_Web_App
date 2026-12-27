@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { InvoiceModal } from "@/components/InvoiceModal";
 import { PaymentMethodCheckboxes } from "@/components/PaymentMethodCheckboxes";
-import { HoldConfirmButton } from "@/components/HoldConfirmButton";
 import { formatCurrency, formatDisplayDateTime } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
@@ -270,10 +269,10 @@ export default function OrdersAndBillingPage() {
               return (
                 <div
                   key={order.id}
-                  className={`overflow-hidden rounded-2xl border transition-all shadow-soft ${
+                  className={`overflow-hidden rounded-2xl border bg-[#FFF9F2] transition-[border-color,box-shadow] duration-200 ${
                     isExpanded
-                      ? "border-[#590505] bg-[#FFF9F2]"
-                      : "border-[#E5D1C1] bg-[#FFF9F2]"
+                      ? "border-[#590505]/70 shadow-glass"
+                      : "border-[#E5D1C1] shadow-soft"
                   }`}
                 >
                   {/* Tap-to-Expand Order Card Header */}
@@ -281,7 +280,9 @@ export default function OrdersAndBillingPage() {
                     type="button"
                     onClick={() => toggleExpand(order.id)}
                     aria-expanded={isExpanded}
-                    className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-[#FBEADB]/60"
+                    className={`no-press-scale flex w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-200 ${
+                      isExpanded ? "bg-[#FAF2EA]" : "bg-[#FFF9F2] hover:bg-[#FAF2EA]"
+                    }`}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -323,9 +324,18 @@ export default function OrdersAndBillingPage() {
                     </div>
                   </button>
 
-                  {/* Expanded Live Order Editing Controls */}
-                  {isExpanded && (
-                    <div className="animate-scene-enter space-y-4 border-t border-[#E5D1C1] bg-[#FBEADB]/60 p-4">
+                  {/* Expanded Live Order Editing Controls (smooth accordion reveal & clean surface) */}
+                  <div
+                    aria-hidden={!isExpanded}
+                    inert={!isExpanded ? true : undefined}
+                    className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      isExpanded
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                    }`}
+                  >
+                    <div className="overflow-hidden">
+                      <div className="space-y-4 border-t border-[#E5D1C1] bg-[#FAF2EA] p-4">
                       {/* Existing Items with +, -, Delete */}
                       <div className="space-y-2">
                         <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
@@ -379,7 +389,7 @@ export default function OrdersAndBillingPage() {
                                     );
                                   }}
                                   aria-label={`Decrease ${item.name}`}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] hover:bg-[#F2DFCF]"
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] hover:bg-[#FAF2EA]"
                                 >
                                   <Minus className="h-3.5 w-3.5" />
                                 </button>
@@ -429,7 +439,7 @@ export default function OrdersAndBillingPage() {
                       </div>
 
                       {/* Add Another New Item on the Spot */}
-                      <div className="space-y-2 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] p-3">
+                      <div className="space-y-2.5 rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-3.5">
                         <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#590505]">
                           Add Another Item on the Spot
                         </p>
@@ -438,9 +448,9 @@ export default function OrdersAndBillingPage() {
                           value={addItemSearch}
                           onChange={(e) => setAddItemSearch(e.target.value)}
                           placeholder="Search available items to add..."
-                          className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                          className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                         />
-                        <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-1">
+                        <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pt-0.5">
                           {filteredAddItems.length === 0 ? (
                             <p className="text-xs text-[#6E4B43]">
                               No available matching items.
@@ -456,7 +466,7 @@ export default function OrdersAndBillingPage() {
                                     `Added ${m.name} to #${order.orderNumber}`
                                   );
                                 }}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-2.5 py-1.5 text-xs font-bold text-[#590505] hover:border-[#590505] hover:bg-[#F8ECE2]"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-2.5 py-1.5 text-xs font-bold text-[#590505] hover:border-[#590505] hover:bg-[#F3E7DC]"
                               >
                                 <Plus className="h-3 w-3 text-[#0B5C45]" />
                                 <span>{m.name}</span>
@@ -473,7 +483,7 @@ export default function OrdersAndBillingPage() {
                       </div>
 
                       {/* Update Customer Name & WhatsApp Number */}
-                      <div className="space-y-2 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] p-3">
+                      <div className="space-y-2.5 rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-3.5">
                         <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
                           Customer Details
                         </p>
@@ -508,7 +518,7 @@ export default function OrdersAndBillingPage() {
                                 }
                               }}
                               placeholder="Customer name"
-                              className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                              className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                             />
                           </div>
                           <div>
@@ -542,7 +552,7 @@ export default function OrdersAndBillingPage() {
                                 }
                               }}
                               placeholder="WhatsApp number"
-                              className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 font-mono text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                              className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 font-mono text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                             />
                           </div>
                         </div>
@@ -567,7 +577,7 @@ export default function OrdersAndBillingPage() {
                       </div>
 
                       {/* Live Subtotal & GST Preview */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F2DFCF] px-3.5 py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 text-xs">
                         <span className="font-semibold text-[#2D0A0A]">
                           Live Subtotal:{" "}
                           <strong className="font-mono">
@@ -589,11 +599,12 @@ export default function OrdersAndBillingPage() {
                           </strong>
                         </span>
                       </div>
+                      </div>
                     </div>
-                  )}
+                  </div>
 
-                  {/* Footer Action: Complete Payment (Large Hold-to-Confirm Button) */}
-                  <div className="flex flex-col gap-3 border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  {/* Footer Action: Complete Payment */}
+                  <div className="flex items-center justify-between border-t border-[#E5D1C1] bg-[#FFF9F2] px-4 py-3">
                     <span className="text-xs font-medium text-[#6E4B43]">
                       {order.items
                         .slice(0, 3)
@@ -601,21 +612,15 @@ export default function OrdersAndBillingPage() {
                         .join(", ")}
                       {order.items.length > 3 ? "..." : ""}
                     </span>
-                    <HoldConfirmButton
-                      label="Complete Payment"
-                      holdingLabel="Opening Bill..."
-                      hintText="Hold"
+                    <button
+                      type="button"
                       disabled={order.items.length === 0}
-                      onComplete={() => setInvoiceOrderId(order.id)}
-                      onReleaseEarly={() =>
-                        showToast("Hold Complete Payment briefly to open bill", {
-                          tone: "info",
-                          durationMs: 1700,
-                        })
-                      }
-                      icon={<ReceiptText className="h-5 w-5 text-[#D4802A]" />}
-                      className="w-full min-h-[3.6rem] rounded-2xl px-6 py-3.5 text-sm font-extrabold sm:w-auto sm:min-w-[250px] sm:text-base"
-                    />
+                      onClick={() => setInvoiceOrderId(order.id)}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-40"
+                    >
+                      <ReceiptText className="h-4 w-4 text-[#D4802A]" />
+                      <span>Complete Payment</span>
+                    </button>
                   </div>
                 </div>
               );
