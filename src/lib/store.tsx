@@ -429,6 +429,10 @@ interface CafeStoreContextValue {
     orderId: string,
     paymentMethod: PaymentMethod
   ) => void;
+  updatePendingOrderCustomer: (
+    orderId: string,
+    patch: { customerName?: string; whatsappNumber?: string }
+  ) => void;
   markOrderAsPaid: (orderId: string) => Promise<Order | undefined>;
   retrySheetSync: (orderId: string) => Promise<boolean>;
   syncAllPendingToSheet: () => Promise<{ synced: number; failed: number }>;
@@ -1312,8 +1316,11 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [mutatePendingOrderItems]
   );
 
-  const updatePendingOrderPaymentMethod = useCallback(
-    (orderId: string, paymentMethod: PaymentMethod) => {
+  const mutatePendingOrderFields = useCallback(
+    (
+      orderId: string,
+      patch: Partial<Pick<Order, "paymentMethod" | "customerName" | "whatsappNumber">>
+    ) => {
       const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
         ...curr,
@@ -1321,7 +1328,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           order.id === orderId && order.status === "pending"
             ? {
                 ...order,
-                paymentMethod,
+                ...patch,
                 updatedAt: nowIso,
                 sheetSyncStatus: curr.settings.googleScriptUrl.trim()
                   ? "pending"
@@ -1333,6 +1340,23 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       scheduleOrderSync(orderId, false);
     },
     [scheduleOrderSync]
+  );
+
+  const updatePendingOrderPaymentMethod = useCallback(
+    (orderId: string, paymentMethod: PaymentMethod) => {
+      mutatePendingOrderFields(orderId, { paymentMethod });
+    },
+    [mutatePendingOrderFields]
+  );
+
+  const updatePendingOrderCustomer = useCallback(
+    (
+      orderId: string,
+      patch: { customerName?: string; whatsappNumber?: string }
+    ) => {
+      mutatePendingOrderFields(orderId, patch);
+    },
+    [mutatePendingOrderFields]
   );
 
   const markOrderAsPaid = useCallback(
@@ -1638,6 +1662,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     addMenuItemToPendingOrder,
     removeItemFromPendingOrder,
     updatePendingOrderPaymentMethod,
+    updatePendingOrderCustomer,
     markOrderAsPaid,
     retrySheetSync,
     syncAllPendingToSheet,

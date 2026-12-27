@@ -45,7 +45,7 @@ export default function HomePage() {
                 setSearchQuery(e.target.value);
                 if (!searchActive) setSearchActive(true);
               }}
-              placeholder="Search items to start an order (e.g., Tea, Manchurian)..."
+              placeholder="Search dishes to start an order"
               aria-label="Global Search Bar"
               className="w-full rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] py-3.5 pl-12 pr-11 text-base font-medium text-[#2D0A0A] placeholder:text-[#96736A] shadow-soft focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
             />
@@ -85,7 +85,7 @@ export default function HomePage() {
             <div className="inline-flex items-center gap-2 rounded-full border border-[#D4802A]/35 bg-[#590505] px-3 py-1">
               <span className="h-2 w-2 rounded-full bg-[#10B981]" />
               <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
-                Today&apos;s Running Sales Total
+                Today&apos;s sales
               </span>
             </div>
             <p className="mt-3 font-mono text-4xl font-extrabold tracking-tight text-[#FBE5C8] sm:text-5xl">
@@ -148,9 +148,6 @@ export default function HomePage() {
             <div className="flex items-center justify-between">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#D4802A]/20 text-[#D4802A]">
                 <ShoppingBag className="h-6 w-6" />
-              </span>
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
-                Start
               </span>
             </div>
             <div className="mt-5">

@@ -1,0 +1,147 @@
+diff --git a/src/app/globals.css b/src/app/globals.css
+index a3b40c3..6c47361 100644
+--- a/src/app/globals.css
++++ b/src/app/globals.css
+@@ -58,3 +58,29 @@ body {
+   backdrop-filter: blur(12px);
+   border: 1px solid var(--border-subtle);
+ }
++
++/* Modern refresh: same palette, calmer type, softer surfaces.
++   Unlayered rules here override Tailwind utilities across every screen. */
++.font-extrabold, .font-black { font-weight: 700; }
++.uppercase { text-transform: none; }
++.tracking-wider { letter-spacing: normal; }
++.font-mono { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
++.text-\[10px\], .text-\[11px\] { font-size: 0.75rem; line-height: 1.1rem; }
++
++.border-\[\#E5D1C1\] { border-color: rgb(229 209 193 / 0.7); }
++.rounded-xl { border-radius: 0.875rem; }
++.rounded-2xl { border-radius: 1.125rem; }
++.rounded-3xl { border-radius: 1.5rem; }
++.shadow-soft { box-shadow: 0 1px 2px rgb(59 2 2 / 0.04), 0 6px 16px -8px rgb(59 2 2 / 0.1); }
++.shadow-glass { box-shadow: 0 12px 28px -14px rgb(59 2 2 / 0.45); }
++
++button, a, input, select, textarea { transition: background-color .15s, border-color .15s, box-shadow .15s, transform .1s; }
++button:not(:disabled):active { transform: scale(0.97); }
++:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
++input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-height: 2.75rem; }
++@media (max-width: 767px) {
++  input, select, textarea { font-size: 16px !important; } /* stops iOS zoom on focus */
++}
++@media (prefers-reduced-motion: reduce) {
++  * { transition: none !important; }
++}
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 30b5714..2596f6b 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -45,7 +45,7 @@ export default function HomePage() {
+                 setSearchQuery(e.target.value);
+                 if (!searchActive) setSearchActive(true);
+               }}
+-              placeholder="Search items to start an order (e.g., Tea, Manchurian)..."
++              placeholder="Search dishes to start an order"
+               aria-label="Global Search Bar"
+               className="w-full rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] py-3.5 pl-12 pr-11 text-base font-medium text-[#2D0A0A] placeholder:text-[#96736A] shadow-soft focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+             />
+@@ -85,7 +85,7 @@ export default function HomePage() {
+             <div className="inline-flex items-center gap-2 rounded-full border border-[#D4802A]/35 bg-[#590505] px-3 py-1">
+               <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+               <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
+-                Today&apos;s Running Sales Total
++                Today&apos;s sales
+               </span>
+             </div>
+             <p className="mt-3 font-mono text-4xl font-extrabold tracking-tight text-[#FBE5C8] sm:text-5xl">
+@@ -149,9 +149,6 @@ export default function HomePage() {
+               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#D4802A]/20 text-[#D4802A]">
+                 <ShoppingBag className="h-6 w-6" />
+               </span>
+-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
+-                Start
+-              </span>
+             </div>
+             <div className="mt-5">
+               <h2 className="text-lg font-extrabold tracking-tight">
+diff --git a/src/components/AppShell.tsx b/src/components/AppShell.tsx
+index 216a893..ee3dabf 100644
+--- a/src/components/AppShell.tsx
++++ b/src/components/AppShell.tsx
+@@ -9,6 +9,7 @@ import {
+   History,
+   Home,
+   Menu,
++  Plus,
+   ReceiptText,
+   Settings,
+   Star,
+@@ -63,6 +64,13 @@ const NAV_LINKS = [
+   },
+ ] as const;
+ 
++const TABS = [
++  { href: "/", label: "Home", icon: Home },
++  { href: "/orders", label: "Orders", icon: ReceiptText },
++  { href: "/new-order", label: "New order", icon: Plus },
++  { href: "/menu", label: "Menu", icon: UtensilsCrossed },
++] as const;
++
+ export function AppShell({ children }: { children: React.ReactNode }) {
+   const pathname = usePathname();
+   const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
+@@ -136,6 +144,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
+             )}
+           </Link>
+ 
++          <nav aria-label="Primary" className="ml-auto mr-2 hidden items-center gap-1 md:flex">
++            {TABS.map((t) => (
++              <Link key={t.href} href={t.href} aria-current={pathname === t.href ? "page" : undefined}
++                className={`rounded-full px-3.5 py-2 text-sm font-semibold ${pathname === t.href ? "bg-[#590505] text-[#FBE5C8]" : "text-[#590505] hover:bg-[#F2DFCF]"}`}>
++                {t.label}
++                {t.href === "/orders" && pendingOrders.length > 0 && (
++                  <span className="ml-1.5 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
++                )}
++              </Link>
++            ))}
++          </nav>
++
+           {/* Right: Permanent Home Button */}
+           <Link
+             href="/"
+@@ -262,9 +282,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
+       )}
+ 
+       {/* Main Content */}
+-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-7">
++      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 md:pb-10">
+         {children}
+       </main>
++
++      {/* Mobile bottom tab bar */}
++      <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E5D1C1] bg-[#FFF9F2] pb-[env(safe-area-inset-bottom)] md:hidden">
++        {TABS.map((t) => {
++          const Icon = t.icon;
++          const active = pathname === t.href;
++          const primary = t.href === "/new-order";
++          return (
++            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
++              className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? "text-[#590505]" : "text-[#6E4B43]"}`}>
++              <span className={`flex h-8 w-14 items-center justify-center rounded-full ${primary ? "bg-[#590505] text-[#FBE5C8]" : active ? "bg-[#F2DFCF]" : ""}`}>
++                <Icon className="h-5 w-5" />
++              </span>
++              {t.label}
++              {t.href === "/orders" && pendingOrders.length > 0 && (
++                <span className="absolute right-3 top-1 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
++              )}
++            </Link>
++          );
++        })}
++        <button type="button" onClick={() => setDrawerOpen(true)} className="flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold text-[#6E4B43]">
++          <span className="flex h-8 w-14 items-center justify-center"><Menu className="h-5 w-5" /></span>
++          More
++        </button>
++      </nav>
+     </div>
+   );
+ }

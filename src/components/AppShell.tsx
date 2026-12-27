@@ -9,6 +9,7 @@ import {
   History,
   Home,
   Menu,
+  Plus,
   ReceiptText,
   Settings,
   Star,
@@ -61,6 +62,13 @@ const NAV_LINKS = [
     subtitle: "Workflow & Google Sheets guide",
     icon: HelpCircle,
   },
+] as const;
+
+const TABS = [
+  { href: "/", label: "Home", icon: Home },
+  { href: "/orders", label: "Orders", icon: ReceiptText },
+  { href: "/new-order", label: "New order", icon: Plus },
+  { href: "/menu", label: "Menu", icon: UtensilsCrossed },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -135,6 +143,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
             )}
           </Link>
+
+          <nav aria-label="Primary" className="ml-auto mr-2 hidden items-center gap-1 md:flex">
+            {TABS.map((t) => (
+              <Link key={t.href} href={t.href} aria-current={pathname === t.href ? "page" : undefined}
+                className={`rounded-full px-3.5 py-2 text-sm font-semibold ${pathname === t.href ? "bg-[#590505] text-[#FBE5C8]" : "text-[#590505] hover:bg-[#F2DFCF]"}`}>
+                {t.label}
+                {t.href === "/orders" && pendingOrders.length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
+                )}
+              </Link>
+            ))}
+          </nav>
 
           {/* Right: Permanent Home Button */}
           <Link
@@ -262,9 +282,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-7">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 sm:px-6 sm:pt-7 md:pb-10">
         {children}
       </main>
+
+      {/* Mobile bottom tab bar */}
+      <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E5D1C1] bg-[#FFF9F2] pb-[env(safe-area-inset-bottom)] md:hidden">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = pathname === t.href;
+          const primary = t.href === "/new-order";
+          return (
+            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
+              className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? "text-[#590505]" : "text-[#6E4B43]"}`}>
+              <span className={`flex h-8 w-14 items-center justify-center rounded-full ${primary ? "bg-[#590505] text-[#FBE5C8]" : active ? "bg-[#F2DFCF]" : ""}`}>
+                <Icon className="h-5 w-5" />
+              </span>
+              {t.label}
+              {t.href === "/orders" && pendingOrders.length > 0 && (
+                <span className="absolute right-3 top-1 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
+              )}
+            </Link>
+          );
+        })}
+        <button type="button" onClick={() => setDrawerOpen(true)} className="flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold text-[#6E4B43]">
+          <span className="flex h-8 w-14 items-center justify-center"><Menu className="h-5 w-5" /></span>
+          More
+        </button>
+      </nav>
     </div>
   );
 }

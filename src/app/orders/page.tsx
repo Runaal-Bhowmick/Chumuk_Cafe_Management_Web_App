@@ -38,6 +38,7 @@ export default function OrdersAndBillingPage() {
     addMenuItemToPendingOrder,
     removeItemFromPendingOrder,
     updatePendingOrderPaymentMethod,
+    updatePendingOrderCustomer,
     retrySheetSync,
   } = useCafeStore();
 
@@ -437,6 +438,56 @@ export default function OrdersAndBillingPage() {
                               </button>
                             ))
                           )}
+                        </div>
+                      </div>
+
+                      {/* Update Customer Name & WhatsApp Number */}
+                      <div className="space-y-2 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] p-3">
+                        <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
+                          Customer Details
+                        </p>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor={`edit-name-${order.id}`}
+                              className="mb-1 block text-[11px] font-bold text-[#2D0A0A]"
+                            >
+                              Customer Name
+                            </label>
+                            <input
+                              id={`edit-name-${order.id}`}
+                              type="text"
+                              value={order.customerName}
+                              onChange={(e) =>
+                                updatePendingOrderCustomer(order.id, {
+                                  customerName: e.target.value,
+                                })
+                              }
+                              placeholder="Customer name"
+                              className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`edit-wa-${order.id}`}
+                              className="mb-1 block text-[11px] font-bold text-[#2D0A0A]"
+                            >
+                              WhatsApp Number
+                            </label>
+                            <input
+                              id={`edit-wa-${order.id}`}
+                              type="tel"
+                              inputMode="tel"
+                              value={order.whatsappNumber}
+                              onChange={(e) =>
+                                updatePendingOrderCustomer(order.id, {
+                                  whatsappNumber: e.target.value,
+                                })
+                              }
+                              placeholder="WhatsApp number"
+                              className="w-full rounded-lg border border-[#E5D1C1] bg-[#FBEADB] px-3 py-2 font-mono text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                            />
+                          </div>
                         </div>
                       </div>
 
