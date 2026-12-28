@@ -9,6 +9,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: "pages"
@@ -58,6 +59,82 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
+      - name: Switch Pages source to GitHub Actions (if permitted)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          code=$(curl -sS -o /tmp/pages-update.json -w "%{http_code}" -X PUT \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GH_REPO/pages" \
+            -d '{"build_type":"workflow"}' || echo "000")
+          echo "PUT /repos/$GH_REPO/pages -> HTTP $code"
+          if [ "$code" != "200" ] && [ "$code" != "204" ]; then
+            cat /tmp/pages-update.json || true
+            echo ""
+            echo "::warning::Repository Pages Source appears to still be 'Deploy from a branch'. In GitHub -> Settings -> Pages -> Build and deployment -> Source, select 'GitHub Actions' so Jekyll stops rendering README.md."
+          fi
+
+      - name: Wait for legacy pages-build-deployment to settle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+
+          repo = os.environ["GH_REPO"]
+          sha = os.environ["GH_SHA"]
+          token = os.environ["GH_TOKEN"]
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": f"Bearer {token}",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          # Skip delay cleanly if repo is already configured for GitHub Actions Pages
+          try:
+              pages_req = urllib.request.Request(f"https://api.github.com/repos/{repo}/pages", headers=headers)
+              with urllib.request.urlopen(pages_req, timeout=10) as resp:
+                  pages_info = json.loads(resp.read().decode("utf-8"))
+              if pages_info.get("build_type") == "workflow":
+                  print("Pages build_type is 'workflow'; no legacy branch build to wait for.")
+                  raise SystemExit(0)
+          except SystemExit:
+              raise
+          except Exception as exc:
+              print(f"Pages config check note: {exc}")
+
+          # Legacy branch mode still runs pages-build-deployment; let it finish first so deploy-pages lands last
+          time.sleep(5)
+          url = f"https://api.github.com/repos/{repo}/actions/workflows/pages-build-deployment/runs?head_sha={sha}&per_page=5"
+          deadline = time.time() + 120
+          saw_active = False
+          while time.time() < deadline:
+              try:
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=10) as resp:
+                      data = json.loads(resp.read().decode("utf-8"))
+                  runs = data.get("workflow_runs") or []
+                  active = [r for r in runs if r.get("status") in ("queued", "in_progress", "waiting", "pending")]
+                  if not active:
+                      if saw_active:
+                          print("pages-build-deployment finished; waiting 5s before deploy-pages.")
+                          time.sleep(5)
+                      else:
+                          print("No active pages-build-deployment run found for commit.")
+                      break
+                  saw_active = True
+                  print(f"Waiting for pages-build-deployment ({active[0].get('status')})...")
+              except Exception as exc:
+                  print(f"Polling skipped: {exc}")
+                  break
+              time.sleep(5)
+          PY
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
