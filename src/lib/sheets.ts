@@ -412,9 +412,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 5
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v5)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v5.`,
+          data.syncVersion && data.syncVersion >= 6
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v6)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v6.`,
       };
     }
     return {

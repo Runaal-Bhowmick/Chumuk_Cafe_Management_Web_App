@@ -244,7 +244,13 @@ function loadClientSnapshot(): PersistedSnapshot {
     ...readJsonStorage<Partial<AppSettings>>(STORAGE_KEYS.SETTINGS, {}),
   };
   let storedBusinessDate =
-    window.localStorage.getItem(STORAGE_KEYS.BUSINESS_DATE) || todayKey;
+    normalizeDateKey(
+      window.localStorage.getItem(STORAGE_KEYS.BUSINESS_DATE) || ""
+    ) || todayKey;
+  // Heal any future/corrupted businessDate left by timezone skew so today's orders never roll out prematurely
+  if (storedBusinessDate > todayKey) {
+    storedBusinessDate = todayKey;
+  }
 
   let isAuthenticated = false;
   let authUser = "";
@@ -280,14 +286,18 @@ function loadClientSnapshot(): PersistedSnapshot {
     window.localStorage.setItem(STORAGE_KEYS.INITIALIZED, "true");
   }
 
-  // Normalize missing businessDate / updatedAt on legacy orders
-  const normalizedOrders: Order[] = loadedOrdersRaw.map((o) => ({
-    ...o,
-    businessDate:
-      o.businessDate ||
-      (o.createdAt ? getLocalDateKey(new Date(o.createdAt)) : todayKey),
-    updatedAt: o.updatedAt || o.completedAt || o.createdAt || new Date().toISOString(),
-  }));
+  // Normalize missing, serial, or UTC-shifted businessDate / updatedAt on stored orders
+  const normalizedOrders: Order[] = loadedOrdersRaw.map((o) => {
+    const cleanDate =
+      normalizeDateKey(o.businessDate) ||
+      (o.createdAt ? getLocalDateKey(new Date(o.createdAt)) : todayKey);
+    return {
+      ...o,
+      businessDate: cleanDate || todayKey,
+      updatedAt:
+        o.updatedAt || o.completedAt || o.createdAt || new Date().toISOString(),
+    };
+  });
 
   // Keep archivedOrders updated with all completed orders seen locally
   loadedArchived = mergeArchivedOrders(
@@ -515,20 +525,51 @@ function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function normalizeDateKey(raw?: string): string {
+function normalizeDateKey(raw?: string | number): string {
+  if (typeof raw === "number") {
+    if (Number.isFinite(raw) && raw >= 30000 && raw <= 90000) {
+      const days = Math.floor(raw);
+      const d = new Date((days - 25569) * 86400 * 1000 + 12 * 3600 * 1000);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    }
+    return "";
+  }
   const s = String(raw || "").trim();
   if (!s) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const num = Number(s);
+    if (Number.isFinite(num) && num >= 30000 && num <= 90000) {
+      const days = Math.floor(num);
+      const d = new Date((days - 25569) * 86400 * 1000 + 12 * 3600 * 1000);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+        2,
+        "0"
+      )}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    }
+    return "";
+  }
   const parsed = new Date(s);
   if (!Number.isNaN(parsed.getTime())) {
+    if (
+      /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) &&
+      !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)
+    ) {
+      return s.slice(0, 10);
+    }
     return getLocalDateKey(parsed);
   }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
   return "";
 }
 
 function normalizeRemoteOrder(order: Order): Order {
-  const cleanDate = normalizeDateKey(order.businessDate);
+  const cleanDate =
+    normalizeDateKey(order.businessDate) ||
+    (order.createdAt ? normalizeDateKey(order.createdAt) : "");
   const rawNum = String(order.orderNumber || "").trim();
   const cleanNum = /^\d{6,}$/.test(rawNum)
     ? rawNum
@@ -648,7 +689,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 };
               }
               return canonical && o.updatedAt <= canonical.updatedAt && !canonical.deleted
-                ? canonical
+                ? {
+                    ...canonical,
+                    businessDate:
+                      normalizeDateKey(o.businessDate) === todayKey
+                        ? todayKey
+                        : canonical.businessDate || o.businessDate,
+                  }
                 : {
                     ...o,
                     sheetSyncStatus: "synced" as const,
@@ -767,8 +814,15 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       const nowMs = Date.now();
 
       updateStoreState((curr) => {
-        let working = curr;
         const todayKey = getLocalDateKey();
+        const normalizedWorkingDate = normalizeDateKey(curr.businessDate);
+        let working =
+          !normalizedWorkingDate || normalizedWorkingDate > todayKey
+            ? { ...curr, businessDate: todayKey }
+            : normalizedWorkingDate !== curr.businessDate
+            ? { ...curr, businessDate: normalizedWorkingDate }
+            : curr;
+
         const remoteResetDate = normalizeDateKey(remote.lastResetDate);
         const clampedRemoteReset =
           remoteResetDate && remoteResetDate <= todayKey ? remoteResetDate : "";

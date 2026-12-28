@@ -181,18 +181,38 @@ function formatDateKeyInSheetTz_(dateObj) {
   );
 }
 
+function decodeSerialDateKey_(num) {
+  if (!isFinite(num) || num < 30000 || num > 90000) return "";
+  var days = Math.floor(num);
+  var d = new Date((days - 25569) * 86400 * 1000 + 12 * 3600 * 1000);
+  if (isNaN(d.getTime())) return "";
+  var y = d.getUTCFullYear();
+  var m = d.getUTCMonth() + 1;
+  var day = d.getUTCDate();
+  return y + "-" + (m < 10 ? "0" + m : String(m)) + "-" + (day < 10 ? "0" + day : String(day));
+}
+
 function normalizeDateKey_(val) {
   if (val instanceof Date && !isNaN(val.getTime())) {
     return formatDateKeyInSheetTz_(val);
   }
+  if (typeof val === "number") {
+    return decodeSerialDateKey_(val);
+  }
   var s = String(val || "").trim();
   if (!s) return "";
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    return decodeSerialDateKey_(Number(s));
+  }
   var parsed = new Date(s);
   if (!isNaN(parsed.getTime())) {
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s) && !/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+      return s.slice(0, 10);
+    }
     return formatDateKeyInSheetTz_(parsed);
   }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
   return "";
 }
 
@@ -220,16 +240,11 @@ function normalizeOrderNumber_(val, seqFallback) {
 }
 
 function getMonthKeyFromDateValue_(val) {
-  if (val instanceof Date && !isNaN(val.getTime())) {
-    return formatDateKeyInSheetTz_(val).slice(0, 7);
-  }
+  var dk = normalizeDateKey_(val);
+  if (dk) return dk.slice(0, 7);
   var s = String(val || "").trim();
   if (/^\d{4}-\d{2}/.test(s)) {
     return s.slice(0, 7);
-  }
-  var parsed = new Date(s);
-  if (!isNaN(parsed.getTime())) {
-    return formatDateKeyInSheetTz_(parsed).slice(0, 7);
   }
   return "";
 }
@@ -477,13 +492,28 @@ function rowToLiveOrder_(r) {
   };
 }
 
-function formatLiveOrderTextCells_(sheet, rowIndex) {
-  if (!sheet || rowIndex <= 1 || typeof sheet.getRange !== "function") return;
-  try {
-    sheet.getRange(rowIndex, 2, 1, 2).setNumberFormat("@");
-  } catch (_) {
-    // ignore in minimal mock environments
+function writeLiveOrderRow_(sheet, rowIndex, rowValues) {
+  if (sheet && typeof sheet.getRange === "function") {
+    if (typeof sheet.getMaxRows === "function" && rowIndex > sheet.getMaxRows()) {
+      sheet.insertRowAfter(Math.max(1, rowIndex - 1));
+    }
+    var textRange = sheet.getRange(rowIndex, 2, 1, 2);
+    if (typeof textRange.setNumberFormat === "function") {
+      textRange.setNumberFormat("@");
+    }
+    sheet.getRange(rowIndex, 1, 1, LIVE_ORDER_HEADERS.length).setValues([rowValues]);
+    return;
   }
+  sheet.appendRow(rowValues);
+}
+
+function appendLiveOrderRow_(sheet, rowValues) {
+  if (sheet && typeof sheet.getLastRow === "function" && typeof sheet.getRange === "function") {
+    var nextRow = Math.max(2, sheet.getLastRow() + 1);
+    writeLiveOrderRow_(sheet, nextRow, rowValues);
+    return;
+  }
+  sheet.appendRow(rowValues);
 }
 
 function liveOrderToRow_(o) {
@@ -648,11 +678,9 @@ function upsertLiveOrder_(order, businessDate) {
           deleted: existingOrder.status === "deleted",
         };
       }
-      formatLiveOrderTextCells_(liveSheet, matchRowIndex);
-      liveSheet.getRange(matchRowIndex, 1, 1, LIVE_ORDER_HEADERS.length).setValues([liveOrderToRow_(savedOrder)]);
+      writeLiveOrderRow_(liveSheet, matchRowIndex, liveOrderToRow_(savedOrder));
     } else {
-      liveSheet.appendRow(liveOrderToRow_(savedOrder));
-      formatLiveOrderTextCells_(liveSheet, liveSheet.getLastRow());
+      appendLiveOrderRow_(liveSheet, liveOrderToRow_(savedOrder));
     }
     var seqAfterDelete = Math.max(getNextOrderSequence_(cfg), (savedOrder.orderSequence || 0) + 1);
     writeConfigMap_({ nextOrderSequence: seqAfterDelete });
@@ -663,8 +691,7 @@ function upsertLiveOrder_(order, businessDate) {
     if (existingOrder.updatedAt && savedOrder.updatedAt < existingOrder.updatedAt) {
       savedOrder = existingOrder;
     } else {
-      formatLiveOrderTextCells_(liveSheet, matchRowIndex);
-      liveSheet.getRange(matchRowIndex, 1, 1, LIVE_ORDER_HEADERS.length).setValues([liveOrderToRow_(savedOrder)]);
+      writeLiveOrderRow_(liveSheet, matchRowIndex, liveOrderToRow_(savedOrder));
     }
   } else {
     if (orderNumConflict || !savedOrder.orderSequence) {
@@ -672,8 +699,7 @@ function upsertLiveOrder_(order, businessDate) {
       savedOrder.orderSequence = allocatedSeq;
       savedOrder.orderNumber = formatPaddedOrderNumber_(allocatedSeq);
     }
-    liveSheet.appendRow(liveOrderToRow_(savedOrder));
-    formatLiveOrderTextCells_(liveSheet, liveSheet.getLastRow());
+    appendLiveOrderRow_(liveSheet, liveOrderToRow_(savedOrder));
   }
 
   var nextSeq = Math.max(getNextOrderSequence_(cfg), (savedOrder.orderSequence || 0) + 1);
@@ -879,7 +905,7 @@ function buildSyncPayload_(businessDate) {
   var nextSeq = getNextOrderSequence_(cfg);
   return {
     ok: true,
-    syncVersion: 5,
+    syncVersion: 6,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
@@ -916,7 +942,7 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
-        syncVersion: 5,
+        syncVersion: 6,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
@@ -1019,7 +1045,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 5,
+        syncVersion: 6,
       });
     }
 

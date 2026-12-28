@@ -91,16 +91,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setIntroDone(true);
   }, []);
 
-  // Register PWA Service Worker
+  // Register PWA Service Worker and auto-refresh tab when a new SW version takes control
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register(withBasePath("/sw.js"), {
-          scope: withBasePath("/"),
-          updateViaCache: "none",
-        })
-        .catch(() => undefined);
-    }
+    if (!("serviceWorker" in navigator)) return;
+    const swContainer = navigator.serviceWorker;
+    const hadController = Boolean(swContainer.controller);
+    let reloading = false;
+    const onControllerChange = () => {
+      if (hadController && !reloading) {
+        reloading = true;
+        window.location.reload();
+      }
+    };
+    swContainer.addEventListener("controllerchange", onControllerChange);
+
+    swContainer
+      .register(withBasePath("/sw.js"), {
+        scope: withBasePath("/"),
+        updateViaCache: "none",
+      })
+      .then((reg) => reg.update().catch(() => undefined))
+      .catch(() => undefined);
+
+    return () => {
+      swContainer.removeEventListener("controllerchange", onControllerChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -324,7 +339,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ☕ Made By Runaal For Chumuk
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-[#6E4B43]">
-                {settings.cafeName} • PWA Ready
+                {settings.cafeName} • PWA v8.2
               </p>
             </div>
           </div>

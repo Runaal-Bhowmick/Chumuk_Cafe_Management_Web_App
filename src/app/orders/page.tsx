@@ -163,11 +163,11 @@ export default function OrdersAndBillingPage() {
       {/* Outdated Apps Script deployment notice */}
       {settings.googleScriptUrl &&
         liveSyncStatus.state === "synced" &&
-        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 5) && (
+        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 6) && (
           <div className="animate-scene-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4802A]/50 bg-[#FFF5E8] p-3.5 text-xs text-[#590505]">
             <div>
               <p className="font-extrabold">
-                Google Apps Script update required for 2-device Sync v5
+                Google Apps Script update required for 2-device Sync v6
               </p>
               <p className="mt-0.5 text-[#6E4B43]">
                 Open Settings → Copy Code.gs Script, paste it into Apps Script, then choose Deploy → Manage deployments → Edit → New version → Deploy.

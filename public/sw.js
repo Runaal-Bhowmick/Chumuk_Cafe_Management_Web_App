@@ -1,4 +1,4 @@
-const CACHE_NAME = "chumuk-cafe-pwa-v8";
+const CACHE_NAME = "chumuk-cafe-pwa-v9";
 const BASE_PATH = new URL(".", self.location.href).pathname.replace(/\/+$/, "");
 
 const APP_SHELL_URLS = [
@@ -51,25 +51,32 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
+  if (url.origin !== self.location.origin || url.pathname.endsWith("/sw.js")) {
     return;
   }
 
-  if (request.mode === "navigate") {
+  const isImmutableStatic =
+    url.pathname.includes("/_next/static/") ||
+    url.pathname.includes("/icons/") ||
+    url.pathname.endsWith("/logo.jpg");
+
+  if (request.mode === "navigate" || !isImmutableStatic) {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
           return response;
         })
         .catch(async () => {
           const cached = await caches.match(request);
-          return (
-            cached ||
-            (await caches.match(`${BASE_PATH}/`)) ||
-            Response.error()
-          );
+          if (cached) return cached;
+          if (request.mode === "navigate") {
+            return (await caches.match(`${BASE_PATH}/`)) || Response.error();
+          }
+          return Response.error();
         })
     );
     return;

@@ -572,9 +572,9 @@ export default function SettingsPage() {
 
           {settings.googleScriptUrl &&
             liveSyncStatus.state === "synced" &&
-            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 5) && (
+            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 6) && (
               <p className="rounded-xl border border-[#D4802A]/50 bg-[#FFF5E8] px-3.5 py-2 text-xs font-bold text-[#590505]">
-                Your connected Apps Script deployment is older than Sync v5. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
+                Your connected Apps Script deployment is older than Sync v6. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
               </p>
             )}
 
