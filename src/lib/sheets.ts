@@ -172,6 +172,7 @@ export async function syncSettingsToSheet(
       whatsappPreviewUrl: settings.whatsappPreviewUrl ?? "",
       siteBaseUrl: settings.siteBaseUrl ?? "",
       spooApiKey: settings.spooApiKey ?? "",
+      menuCategories: settings.menuCategories,
       configUpdatedAt: settings.configUpdatedAt,
     },
   });
@@ -618,9 +619,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 9
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v9)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v9.`,
+          data.syncVersion && data.syncVersion >= 10
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v10)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v10.`,
       };
     }
     return {

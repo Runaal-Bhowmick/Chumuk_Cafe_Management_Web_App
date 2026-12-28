@@ -59,6 +59,52 @@ export const DEFAULT_AUTH_PASSWORD = "chumuk@cafe";
 
 const BROADCAST_CHANNEL_NAME = "chumuk_cafe_sync_v1";
 
+export const DEFAULT_MENU_CATEGORIES: string[] = [
+  "Tea & Coffee",
+  "Snacks",
+  "Chinese",
+  "Counter Staples",
+  "Beverages",
+];
+
+function normalizeMenuCategoriesList(list?: string[]): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const clean = String(raw || "").trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+  }
+  return out;
+}
+
+function appendMenuCategoryIfMissing(
+  settings: AppSettings,
+  category: string,
+  nowIso: string
+): { settings: AppSettings; changed: boolean } {
+  const cleanCat = category.trim();
+  if (!cleanCat) return { settings, changed: false };
+  const baseCats = normalizeMenuCategoriesList(
+    settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+  );
+  if (baseCats.some((c) => c.toLowerCase() === cleanCat.toLowerCase())) {
+    return { settings, changed: false };
+  }
+  return {
+    settings: {
+      ...settings,
+      menuCategories: [...baseCats, cleanCat],
+      configUpdatedAt: nowIso,
+    },
+    changed: true,
+  };
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   cafeName: "Chumuk Cafe",
   logoText: "CHUMUK",
@@ -79,6 +125,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   siteBaseUrl:
     "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App",
   spooApiKey: "spoo_lm3jOuc7qusI0CPA5_tz3m5Ed1Fu3pTj-hBR1kEX_y0",
+  menuCategories: DEFAULT_MENU_CATEGORIES,
   authUsername: DEFAULT_AUTH_USERNAME,
   authPassword: DEFAULT_AUTH_PASSWORD,
 };
@@ -88,6 +135,7 @@ const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
     id: "seed-tea",
     name: "Masala Chai",
     description: "Freshly brewed spiced ginger & cardamom tea.",
+    category: "Tea & Coffee",
     price: 20,
     available: true,
     isFrequent: true,
@@ -96,6 +144,7 @@ const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
     id: "seed-cig",
     name: "Classic Cigarette",
     description: "Single stick counter staple.",
+    category: "Counter Staples",
     price: 20,
     available: true,
     isFrequent: true,
@@ -104,6 +153,7 @@ const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
     id: "seed-fries",
     name: "Salted French Fries",
     description: "Crispy golden potato fries with peri-peri dip option.",
+    category: "Snacks",
     price: 70,
     available: true,
     isFrequent: true,
@@ -112,6 +162,7 @@ const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
     id: "seed-manchurian",
     name: "Veg Manchurian",
     description: "Crispy veg dumplings tossed in spicy garlic soy sauce.",
+    category: "Chinese",
     price: 120,
     available: true,
     isFrequent: false,
@@ -120,6 +171,7 @@ const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
     id: "seed-cold-coffee",
     name: "Chumuk Cold Coffee",
     description: "Thick blended iced coffee with cocoa dust.",
+    category: "Beverages",
     price: 90,
     available: true,
     isFrequent: false,
@@ -461,6 +513,7 @@ interface CafeStoreContextValue {
   businessOpen: boolean;
   isBusinessToggling: boolean;
   menuItems: MenuItem[];
+  menuCategories: string[];
   favourites: FavouriteCustomer[];
   orders: Order[];
   pendingOrders: Order[];
@@ -482,6 +535,7 @@ interface CafeStoreContextValue {
   addMenuItem: (input: {
     name: string;
     description: string;
+    category?: string;
     price: number;
     available?: boolean;
     isFrequent?: boolean;
@@ -491,6 +545,16 @@ interface CafeStoreContextValue {
     patch: Partial<Omit<MenuItem, "id" | "createdAt">>
   ) => void;
   deleteMenuItem: (id: string) => void;
+  addMenuCategory: (name: string) => {
+    ok: boolean;
+    category?: string;
+    error?: string;
+  };
+  renameMenuCategory: (
+    oldName: string,
+    newName: string
+  ) => { ok: boolean; error?: string };
+  deleteMenuCategory: (name: string) => void;
   toggleItemAvailability: (id: string) => void;
   toggleItemFrequent: (id: string) => void;
   addFavouriteCustomer: (input: {
@@ -1190,6 +1254,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 remote.config.spooApiKey !== undefined
                   ? remote.config.spooApiKey
                   : nextSettings.spooApiKey,
+              menuCategories: Array.isArray(remote.config.menuCategories)
+                ? normalizeMenuCategoriesList(remote.config.menuCategories)
+                : nextSettings.menuCategories,
               configUpdatedAt: remoteTs || nextSettings.configUpdatedAt,
             };
           }
@@ -1509,15 +1576,18 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     (input: {
       name: string;
       description: string;
+      category?: string;
       price: number;
       available?: boolean;
       isFrequent?: boolean;
     }): MenuItem => {
       const now = new Date().toISOString();
+      const cleanCategory = (input.category || "").trim();
       const newItem: MenuItem = {
         id: createId("item"),
         name: input.name.trim(),
         description: input.description.trim(),
+        category: cleanCategory,
         price: Math.max(0, Number(input.price) || 0),
         available: input.available ?? true,
         isFrequent: input.isFrequent ?? false,
@@ -1525,11 +1595,23 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         updatedAt: now,
         deleted: false,
       };
-      updateStoreState((curr) => ({
-        ...curr,
-        allMenuItems: [newItem, ...curr.allMenuItems],
-      }));
+      let updatedCatSettings: AppSettings | null = null;
+      updateStoreState((curr) => {
+        const res = appendMenuCategoryIfMissing(curr.settings, cleanCategory, now);
+        if (res.changed) updatedCatSettings = res.settings;
+        return {
+          ...curr,
+          settings: res.settings,
+          allMenuItems: [newItem, ...curr.allMenuItems],
+        };
+      });
       void pushMenuItemsUp([newItem]);
+      if (updatedCatSettings) {
+        const s = updatedCatSettings as AppSettings;
+        if (s.googleScriptUrl.trim()) {
+          void syncSettingsToSheet(s.googleScriptUrl, s);
+        }
+      }
       return newItem;
     },
     [pushMenuItemsUp]
@@ -1538,16 +1620,41 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const updateMenuItem = useCallback(
     (id: string, patch: Partial<Omit<MenuItem, "id" | "createdAt">>) => {
       const now = new Date().toISOString();
+      const normalizedPatch = {
+        ...patch,
+        ...(patch.category !== undefined
+          ? { category: patch.category.trim() }
+          : {}),
+      };
       let updatedItem: MenuItem | undefined;
-      updateStoreState((curr) => ({
-        ...curr,
-        allMenuItems: curr.allMenuItems.map((item) => {
-          if (item.id !== id) return item;
-          updatedItem = { ...item, ...patch, updatedAt: now };
-          return updatedItem;
-        }),
-      }));
+      let updatedCatSettings: AppSettings | null = null;
+      updateStoreState((curr) => {
+        const res =
+          normalizedPatch.category !== undefined
+            ? appendMenuCategoryIfMissing(
+                curr.settings,
+                normalizedPatch.category,
+                now
+              )
+            : { settings: curr.settings, changed: false };
+        if (res.changed) updatedCatSettings = res.settings;
+        return {
+          ...curr,
+          settings: res.settings,
+          allMenuItems: curr.allMenuItems.map((item) => {
+            if (item.id !== id) return item;
+            updatedItem = { ...item, ...normalizedPatch, updatedAt: now };
+            return updatedItem;
+          }),
+        };
+      });
       if (updatedItem) void pushMenuItemsUp([updatedItem]);
+      if (updatedCatSettings) {
+        const s = updatedCatSettings as AppSettings;
+        if (s.googleScriptUrl.trim()) {
+          void syncSettingsToSheet(s.googleScriptUrl, s);
+        }
+      }
     },
     [pushMenuItemsUp]
   );
@@ -1565,6 +1672,153 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         }),
       }));
       if (tombstone) void pushMenuItemsUp([tombstone]);
+    },
+    [pushMenuItemsUp]
+  );
+
+  const addMenuCategory = useCallback(
+    (rawName: string): { ok: boolean; category?: string; error?: string } => {
+      const clean = rawName.trim();
+      if (!clean) {
+        return { ok: false, error: "Please enter a category name." };
+      }
+      const snap = loadClientSnapshot();
+      const currentCats = normalizeMenuCategoriesList(
+        snap.settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+      );
+      if (currentCats.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+        return { ok: false, error: `"${clean}" already exists.` };
+      }
+      const nowIso = new Date().toISOString();
+      let updatedSettings!: AppSettings;
+      updateStoreState((curr) => {
+        const base = normalizeMenuCategoriesList(
+          curr.settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+        );
+        updatedSettings = {
+          ...curr.settings,
+          menuCategories: [...base, clean],
+          configUpdatedAt: nowIso,
+        };
+        return { ...curr, settings: updatedSettings };
+      });
+      if (updatedSettings.googleScriptUrl.trim()) {
+        void syncSettingsToSheet(
+          updatedSettings.googleScriptUrl,
+          updatedSettings
+        );
+      }
+      return { ok: true, category: clean };
+    },
+    []
+  );
+
+  const renameMenuCategory = useCallback(
+    (oldName: string, rawNewName: string): { ok: boolean; error?: string } => {
+      const oldClean = oldName.trim();
+      const newClean = rawNewName.trim();
+      if (!oldClean || !newClean) {
+        return { ok: false, error: "Category name cannot be empty." };
+      }
+      if (oldClean === newClean) return { ok: true };
+
+      const nowIso = new Date().toISOString();
+      const touchedItems: MenuItem[] = [];
+      let updatedSettings!: AppSettings;
+      updateStoreState((curr) => {
+        const base = normalizeMenuCategoriesList(
+          curr.settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+        );
+        const replaced = normalizeMenuCategoriesList(
+          base.map((c) =>
+            c.toLowerCase() === oldClean.toLowerCase() ? newClean : c
+          )
+        );
+        updatedSettings = {
+          ...curr.settings,
+          menuCategories: replaced,
+          configUpdatedAt: nowIso,
+        };
+        const nextMenu = curr.allMenuItems.map((item) => {
+          if (
+            !item.deleted &&
+            (item.category || "").trim().toLowerCase() ===
+              oldClean.toLowerCase()
+          ) {
+            const updated: MenuItem = {
+              ...item,
+              category: newClean,
+              updatedAt: nowIso,
+            };
+            touchedItems.push(updated);
+            return updated;
+          }
+          return item;
+        });
+        return {
+          ...curr,
+          settings: updatedSettings,
+          allMenuItems: nextMenu,
+        };
+      });
+      if (touchedItems.length > 0) void pushMenuItemsUp(touchedItems);
+      if (updatedSettings.googleScriptUrl.trim()) {
+        void syncSettingsToSheet(
+          updatedSettings.googleScriptUrl,
+          updatedSettings
+        );
+      }
+      return { ok: true };
+    },
+    [pushMenuItemsUp]
+  );
+
+  const deleteMenuCategory = useCallback(
+    (rawName: string) => {
+      const clean = rawName.trim();
+      if (!clean) return;
+      const nowIso = new Date().toISOString();
+      const touchedItems: MenuItem[] = [];
+      let updatedSettings!: AppSettings;
+      updateStoreState((curr) => {
+        const base = normalizeMenuCategoriesList(
+          curr.settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+        );
+        updatedSettings = {
+          ...curr.settings,
+          menuCategories: base.filter(
+            (c) => c.toLowerCase() !== clean.toLowerCase()
+          ),
+          configUpdatedAt: nowIso,
+        };
+        const nextMenu = curr.allMenuItems.map((item) => {
+          if (
+            !item.deleted &&
+            (item.category || "").trim().toLowerCase() === clean.toLowerCase()
+          ) {
+            const updated: MenuItem = {
+              ...item,
+              category: "",
+              updatedAt: nowIso,
+            };
+            touchedItems.push(updated);
+            return updated;
+          }
+          return item;
+        });
+        return {
+          ...curr,
+          settings: updatedSettings,
+          allMenuItems: nextMenu,
+        };
+      });
+      if (touchedItems.length > 0) void pushMenuItemsUp(touchedItems);
+      if (updatedSettings.googleScriptUrl.trim()) {
+        void syncSettingsToSheet(
+          updatedSettings.googleScriptUrl,
+          updatedSettings
+        );
+      }
     },
     [pushMenuItemsUp]
   );
@@ -2580,6 +2834,22 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [allMenuItems]
   );
 
+  const menuCategories = useMemo(() => {
+    const base = normalizeMenuCategoriesList(
+      settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+    );
+    const seen = new Set(base.map((c) => c.toLowerCase()));
+    const combined = [...base];
+    for (const item of menuItems) {
+      const cat = (item.category || "").trim();
+      if (cat && !seen.has(cat.toLowerCase())) {
+        seen.add(cat.toLowerCase());
+        combined.push(cat);
+      }
+    }
+    return combined;
+  }, [menuItems, settings.menuCategories]);
+
   const favourites = useMemo(
     () =>
       allFavourites
@@ -2668,6 +2938,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     businessOpen: isBusinessOpen,
     isBusinessToggling,
     menuItems,
+    menuCategories,
     favourites,
     orders: visibleOrders,
     pendingOrders,
@@ -2689,6 +2960,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     addMenuItem,
     updateMenuItem,
     deleteMenuItem,
+    addMenuCategory,
+    renameMenuCategory,
+    deleteMenuCategory,
     toggleItemAvailability,
     toggleItemFrequent,
     addFavouriteCustomer,

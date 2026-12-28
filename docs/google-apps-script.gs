@@ -1,6 +1,6 @@
 /**
  * Chumuk Cafe — 2-Workbook Sync, Month-End Archiver & Sales Ledger (Google Apps Script)
- * Script Version: Sync v9 (spoo.me Shortener Config, Multi-Device Sync, Unpaid Credits & E-Bill Lookup)
+ * Script Version: Sync v10 (Menu Categories, spoo.me Config, Multi-Device Sync, Unpaid Credits & E-Bill Lookup)
  *
  * Workbook 1 (THIS Spreadsheet — Live Operations & Current Month Daily Sales):
  * - SalesLedger: Current month's completed sales (powers Daily/Weekly Analytics & Order History).
@@ -8,21 +8,21 @@
  * - LiveOrders: Today's active Pending + Completed orders synced across all devices (reset at 12:00 AM).
  * - UnpaidCredits: Multi-day pay-later customer credit entries (persists across midnight resets until cleared).
  * - MidnightArchive: Safety archive of any unpaid Pending orders cleared at 12:00 AM.
- * - MenuItems: Shared cafe menu synced across all devices.
- * - AppConfig: Shared cafe settings, continuous Order ID sequence, Workbook 2 ID, social/preview/shortener config, and reset dates.
+ * - MenuItems: Shared cafe menu (including Categories) synced across all devices.
+ * - AppConfig: Shared cafe settings, menu categories, continuous Order ID sequence, Workbook 2 ID, social/preview/shortener config, and reset dates.
  *
  * Workbook 2 (Archive Spreadsheet — Monthly & Yearly History):
  * - Automatically receives finished-month tabs named e.g. "Dec 2026", "Jan 2027".
  * - Powers Monthly and Yearly views in Analytics.
  *
- * Setup & Updating (Sync v9):
+ * Setup & Updating (Sync v10):
  * 1. Create Workbook 1 & Workbook 2 in the same Google account.
  * 2. In Workbook 1 -> Extensions -> Apps Script -> paste this entire script into Code.gs -> Save.
  * 3. First time: Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
- *    When updating to Sync v9: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
+ *    When updating to Sync v10: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
  *    Approve Google's permission prompt so Workbook 1 can write to Workbook 2.
  * 4. In Chumuk Cafe Settings, paste Workbook 1's /exec URL AND Workbook 2's Sheet URL/ID,
- *    then click Test Connection to verify "Sync v9".
+ *    then click Test Connection to verify "Sync v10".
  */
 
 var SHEETS = {
@@ -115,6 +115,7 @@ var MENU_HEADERS = [
   "Created At",
   "Updated At",
   "Deleted",
+  "Category",
 ];
 
 var FAVOURITES_HEADERS = [
@@ -926,6 +927,7 @@ function upsertMenuItems_(items) {
       String(item.createdAt || new Date().toISOString()),
       String(item.updatedAt || new Date().toISOString()),
       Boolean(item.deleted),
+      String(item.category || ""),
     ];
     var existing = existingById[item.id];
     if (existing) {
@@ -942,7 +944,8 @@ function readAllMenuItems_() {
   var menuSheet = getOrCreateSheet_(SHEETS.MENU, MENU_HEADERS);
   var lastRow = menuSheet.getLastRow();
   if (lastRow <= 1) return [];
-  var rows = menuSheet.getRange(2, 1, lastRow - 1, MENU_HEADERS.length).getValues();
+  var colCount = Math.min(MENU_HEADERS.length, Math.max(9, menuSheet.getLastColumn()));
+  var rows = menuSheet.getRange(2, 1, lastRow - 1, colCount).getValues();
   return rows.map(function (r) {
     return {
       id: String(r[0] || ""),
@@ -954,6 +957,7 @@ function readAllMenuItems_() {
       createdAt: r[6] instanceof Date ? r[6].toISOString() : String(r[6] || ""),
       updatedAt: r[7] instanceof Date ? r[7].toISOString() : String(r[7] || ""),
       deleted: r[8] === true || String(r[8]).toLowerCase() === "true",
+      category: colCount >= 10 ? String(r[9] || "").trim() : "",
     };
   });
 }
@@ -1087,9 +1091,20 @@ function readArchiveWorkbookRows_() {
 function buildSyncPayload_(businessDate) {
   var cfg = rolloverIfNeeded_(businessDate);
   var nextSeq = getNextOrderSequence_(cfg);
+  var parsedCategories;
+  if (cfg.menuCategories !== undefined && cfg.menuCategories !== "") {
+    try {
+      var catArr = JSON.parse(cfg.menuCategories);
+      if (Array.isArray(catArr)) {
+        parsedCategories = catArr;
+      }
+    } catch (_err) {
+      parsedCategories = undefined;
+    }
+  }
   return {
     ok: true,
-    syncVersion: 9,
+    syncVersion: 10,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
@@ -1119,6 +1134,7 @@ function buildSyncPayload_(businessDate) {
       whatsappPreviewUrl: cfg.whatsappPreviewUrl !== undefined ? cfg.whatsappPreviewUrl : undefined,
       siteBaseUrl: cfg.siteBaseUrl !== undefined ? cfg.siteBaseUrl : undefined,
       spooApiKey: cfg.spooApiKey !== undefined ? cfg.spooApiKey : undefined,
+      menuCategories: parsedCategories,
       nextOrderSequence: nextSeq,
       configUpdatedAt: cfg.configUpdatedAt || undefined,
     },
@@ -1136,7 +1152,7 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
-        syncVersion: 9,
+        syncVersion: 10,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
@@ -1148,7 +1164,7 @@ function doPost(e) {
       var creditRes = upsertCreditEntry_(body.credit || {});
       return jsonResponse_({
         ok: true,
-        syncVersion: 9,
+        syncVersion: 10,
         credit: creditRes.credit,
         nextOrderSequence: creditRes.nextOrderSequence,
         deleted: Boolean(creditRes.deleted),
@@ -1199,6 +1215,9 @@ function doPost(e) {
         }
         if (incomingCfg.spooApiKey !== undefined) {
           updates.spooApiKey = incomingCfg.spooApiKey;
+        }
+        if (Array.isArray(incomingCfg.menuCategories)) {
+          updates.menuCategories = JSON.stringify(incomingCfg.menuCategories);
         }
         if (incomingCfg.nextOrderSequence !== undefined) {
           var currentNext = getNextOrderSequence_(cfg);
@@ -1273,7 +1292,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 9,
+        syncVersion: 10,
       });
     }
 

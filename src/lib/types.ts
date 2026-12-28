@@ -10,6 +10,7 @@ export interface MenuItem {
   id: string;
   name: string;
   description: string;
+  category?: string;
   price: number;
   available: boolean;
   isFrequent: boolean;
@@ -75,6 +76,7 @@ export interface AppSettings {
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;
+  menuCategories?: string[];
   authUsername?: string;
   authPassword?: string;
 }

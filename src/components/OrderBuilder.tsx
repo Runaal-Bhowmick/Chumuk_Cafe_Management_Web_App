@@ -45,6 +45,7 @@ export function OrderBuilder({
 }: OrderBuilderProps) {
   const {
     menuItems,
+    menuCategories,
     favourites,
     settings,
     nextOrderNumber,
@@ -54,6 +55,7 @@ export function OrderBuilder({
   const { showToast } = useToast();
 
   const [internalQuery, setInternalQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState<string>("__frequent__");
   const query =
     controlledQuery !== undefined ? controlledQuery : internalQuery;
   const setQuery = (next: string) => {
@@ -98,7 +100,8 @@ export function OrderBuilder({
     const matches = menuItems.filter(
       (item) =>
         item.name.toLowerCase().includes(trimmedQuery) ||
-        item.description.toLowerCase().includes(trimmedQuery)
+        item.description.toLowerCase().includes(trimmedQuery) ||
+        (item.category || "").toLowerCase().includes(trimmedQuery)
     );
     // Exact or prefix matches first
     return matches.sort((a, b) => {
@@ -112,7 +115,37 @@ export function OrderBuilder({
     });
   }, [isSearching, menuItems, trimmedQuery]);
 
-  const visibleItems = isSearching ? searchResults : frequentItems;
+  const activeCategory = useMemo(() => {
+    if (selectedCategory === "__frequent__" || selectedCategory === "__all__") {
+      return selectedCategory;
+    }
+    return menuCategories.some(
+      (c) => c.toLowerCase() === selectedCategory.toLowerCase()
+    )
+      ? selectedCategory
+      : "__frequent__";
+  }, [menuCategories, selectedCategory]);
+
+  const visibleItems = useMemo(() => {
+    if (isSearching) return searchResults;
+    if (activeCategory === "__frequent__") return frequentItems;
+    if (activeCategory === "__all__") {
+      return [...menuItems].sort((a, b) => {
+        if (a.available !== b.available) return a.available ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+    }
+    return menuItems
+      .filter(
+        (item) =>
+          (item.category || "").trim().toLowerCase() ===
+          activeCategory.toLowerCase()
+      )
+      .sort((a, b) => {
+        if (a.available !== b.available) return a.available ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+  }, [activeCategory, frequentItems, isSearching, menuItems, searchResults]);
 
   const cartItems = useMemo(
     () => Object.values(cart).filter((c) => c.quantity > 0),
@@ -378,7 +411,11 @@ export function OrderBuilder({
               <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#590505] font-mono">
                 {isSearching
                   ? `Search Results (${visibleItems.length})`
-                  : `Frequent Recommendations (${visibleItems.length})`}
+                  : activeCategory === "__frequent__"
+                  ? `Frequent Recommendations (${visibleItems.length})`
+                  : activeCategory === "__all__"
+                  ? `All Menu Items (${visibleItems.length})`
+                  : `${activeCategory} (${visibleItems.length})`}
               </h2>
             </div>
             {!compactHeader && (
@@ -391,8 +428,57 @@ export function OrderBuilder({
             )}
           </div>
 
+          {!isSearching && menuCategories.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("__frequent__")}
+                className={`rounded-full border px-3 py-1 font-mono text-[11px] font-bold transition-colors ${
+                  activeCategory === "__frequent__"
+                    ? "border-[#590505] bg-[#590505] text-[#FBE5C8]"
+                    : "border-[#E5D1C1] bg-[#FFF9F2] text-[#6E4B43] hover:text-[#590505]"
+                }`}
+              >
+                Frequent ({frequentItems.length})
+              </button>
+              {menuCategories.map((cat) => {
+                const count = menuItems.filter(
+                  (m) => (m.category || "").trim().toLowerCase() === cat.toLowerCase()
+                ).length;
+                if (count === 0) return null;
+                const active =
+                  activeCategory.toLowerCase() === cat.toLowerCase();
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`rounded-full border px-3 py-1 font-mono text-[11px] font-bold transition-colors ${
+                      active
+                        ? "border-[#590505] bg-[#590505] text-[#FBE5C8]"
+                        : "border-[#E5D1C1] bg-[#FFF9F2] text-[#6E4B43] hover:text-[#590505]"
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSelectedCategory("__all__")}
+                className={`rounded-full border px-3 py-1 font-mono text-[11px] font-bold transition-colors ${
+                  activeCategory === "__all__"
+                    ? "border-[#590505] bg-[#590505] text-[#FBE5C8]"
+                    : "border-[#E5D1C1] bg-[#FFF9F2] text-[#6E4B43] hover:text-[#590505]"
+                }`}
+              >
+                All Menu ({menuItems.length})
+              </button>
+            </div>
+          )}
+
           <div
-            key={isSearching ? "search-scene" : "frequent-scene"}
+            key={isSearching ? "search-scene" : `cat-scene-${activeCategory}`}
             className="animate-scene-enter"
           >
           {visibleItems.length === 0 ? (
@@ -400,12 +486,16 @@ export function OrderBuilder({
               <p className="text-sm font-bold text-[#2D0A0A]">
                 {isSearching
                   ? `No dishes matching "${query.trim()}".`
-                  : "No frequent items marked yet."}
+                  : activeCategory === "__frequent__"
+                  ? "No frequent items marked yet."
+                  : `No items inside "${activeCategory}".`}
               </p>
               <p className="mt-1 text-xs text-[#6E4B43]">
                 {isSearching
                   ? "Try a different dish name or add it in Menu Manager."
-                  : "Mark daily staples (Tea, Cigarettes, Fries) in Menu Manager to see them here."}
+                  : activeCategory === "__frequent__"
+                  ? "Mark daily staples (Tea, Cigarettes, Fries) in Menu Manager to see them here."
+                  : "Assign dishes to this category inside Menu Manager."}
               </p>
               <Link
                 href="/menu"
@@ -435,6 +525,11 @@ export function OrderBuilder({
                         <h3 className="text-base font-bold text-[#2D0A0A] truncate">
                           {item.name}
                         </h3>
+                        {item.category && (
+                          <span className="rounded-full border border-[#E5D1C1] bg-[#FAF2EA] px-2 py-0.5 font-mono text-[10px] font-bold text-[#6E4B43]">
+                            {item.category}
+                          </span>
+                        )}
                         {item.isFrequent && !isSoldOut && (
                           <span className="rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#590505]">
                             Frequent

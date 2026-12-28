@@ -69,7 +69,8 @@ export default function OrdersAndBillingPage() {
     return availableMenuItems.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q)
+        item.description.toLowerCase().includes(q) ||
+        (item.category || "").toLowerCase().includes(q)
     );
   }, [addItemSearch, availableMenuItems]);
 
