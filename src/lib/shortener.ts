@@ -1,7 +1,6 @@
 "use client";
 
-export const DEFAULT_SPOO_API_KEY =
-  "spoo_lm3jOuc7qusI0CPA5_tz3m5Ed1Fu3pTj-hBR1kEX_y0";
+export const DEFAULT_SPOO_API_KEY = "";
 
 const SPOO_ENDPOINT = "https://spoo.me/api/v1/shorten";
 const CACHE_STORAGE_KEY = "chumuk_spoo_short_urls_v1";
@@ -11,6 +10,41 @@ const SEEDED_SHORT_URLS: Record<string, string> = {};
 
 const inMemoryCache: Record<string, string> = { ...SEEDED_SHORT_URLS };
 const inFlightRequests = new Map<string, Promise<string>>();
+
+export type SpooApiKeyInput =
+  | string
+  | {
+      primary?: string;
+      backup1?: string;
+      backup2?: string;
+      spooApiKey?: string;
+      spooApiKeyBackup1?: string;
+      spooApiKeyBackup2?: string;
+    };
+
+export function resolveSpooKeyCandidates(input?: SpooApiKeyInput): string[] {
+  const candidates: string[] = [];
+  if (typeof input === "string" || input === undefined) {
+    const k = (input || "").trim();
+    if (k) candidates.push(k);
+  } else {
+    const primary = (input.primary ?? input.spooApiKey ?? "").trim();
+    const backup1 = (input.backup1 ?? input.spooApiKeyBackup1 ?? "").trim();
+    const backup2 = (input.backup2 ?? input.spooApiKeyBackup2 ?? "").trim();
+    if (primary) candidates.push(primary);
+    if (backup1) candidates.push(backup1);
+    if (backup2) candidates.push(backup2);
+  }
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const raw of candidates) {
+    const clean = raw.trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    unique.push(clean);
+  }
+  return unique;
+}
 
 function readPersistentCache(): Record<string, string> {
   if (typeof window === "undefined") return inMemoryCache;
@@ -47,9 +81,33 @@ export function getCachedShortUrl(longUrl?: string): string {
   return cache[clean] || clean;
 }
 
+async function tryShortenWithKey(
+  longUrl: string,
+  key: string
+): Promise<string | null> {
+  try {
+    const res = await fetch(SPOO_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ long_url: longUrl }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { short_url?: string };
+    if (data?.short_url && typeof data.short_url === "string") {
+      return data.short_url;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function shortenWithSpooMe(
   longUrl?: string,
-  apiKey?: string
+  apiKeyInput?: SpooApiKeyInput
 ): Promise<string> {
   const clean = String(longUrl || "").trim();
   if (!clean) return "";
@@ -61,36 +119,28 @@ export async function shortenWithSpooMe(
     return cache[clean];
   }
 
-  const existingPromise = inFlightRequests.get(clean);
+  const keys = resolveSpooKeyCandidates(apiKeyInput);
+  if (keys.length === 0) return clean;
+
+  const flightKey = `${clean}::${keys.join(",")}`;
+  const existingPromise = inFlightRequests.get(flightKey);
   if (existingPromise) {
     return existingPromise;
   }
 
-  const key = (apiKey || DEFAULT_SPOO_API_KEY).trim();
-  if (!key) return clean;
-
-  const task = fetch(SPOO_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ long_url: clean }),
-  })
-    .then(async (res) => {
-      if (!res.ok) return clean;
-      const data = (await res.json()) as { short_url?: string };
-      if (data?.short_url && typeof data.short_url === "string") {
-        saveToPersistentCache(clean, data.short_url);
-        return data.short_url;
+  const task = (async () => {
+    for (const key of keys) {
+      const shortUrl = await tryShortenWithKey(clean, key);
+      if (shortUrl) {
+        saveToPersistentCache(clean, shortUrl);
+        return shortUrl;
       }
-      return clean;
-    })
-    .catch(() => clean)
-    .finally(() => {
-      inFlightRequests.delete(clean);
-    });
+    }
+    return clean;
+  })().finally(() => {
+    inFlightRequests.delete(flightKey);
+  });
 
-  inFlightRequests.set(clean, task);
+  inFlightRequests.set(flightKey, task);
   return task;
 }

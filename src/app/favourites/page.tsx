@@ -119,7 +119,8 @@ export default function FavouritesPage() {
     if (!q) return favourites;
     return favourites.filter(
       (f) =>
-        f.name.toLowerCase().includes(q) ||
+        f.id.toLowerCase().includes(q) ||
+      f.name.toLowerCase().includes(q) ||
         f.whatsappNumber.toLowerCase().includes(q)
     );
   }, [favourites, search]);
@@ -250,6 +251,9 @@ export default function FavouritesPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <Star className="h-4 w-4 shrink-0 fill-[#D4802A] text-[#D4802A]" />
+                  <span className="rounded-full border border-[#590505]/25 bg-[#590505]/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[#590505]">
+                    {fav.id}
+                  </span>
                   <h3 className="truncate text-base font-extrabold text-[#2D0A0A]">
                     {fav.name}
                   </h3>

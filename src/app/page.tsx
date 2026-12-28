@@ -16,7 +16,7 @@ import {
   BusinessToggleButton,
 } from "@/components/BusinessStatusControls";
 import { OrderBuilder } from "@/components/OrderBuilder";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatOrderNumber } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 
 export default function HomePage() {
@@ -130,7 +130,7 @@ export default function HomePage() {
                 Next Order ID
               </p>
               <p className="font-mono text-base font-extrabold text-[#D4802A]">
-                #{hydrated ? nextOrderNumber : "000001"}
+                {hydrated ? nextOrderNumber : formatOrderNumber(1)}
               </p>
             </div>
             <Link
@@ -189,7 +189,8 @@ export default function HomePage() {
                 New Order
               </h2>
               <p className="mt-1 text-xs text-[#FBE5C8]/80">
-                Quick frequent items, search dishes & assign Order #{nextOrderNumber}
+                Quick frequent items, search dishes &amp; assign Order{" "}
+                {hydrated ? nextOrderNumber : formatOrderNumber(1)}
               </p>
             </div>
           </Link>

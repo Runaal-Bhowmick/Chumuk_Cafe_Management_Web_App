@@ -76,13 +76,18 @@ export interface AppSettings {
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;
+  spooApiKeyBackup1?: string;
+  spooApiKeyBackup2?: string;
   menuCategories?: string[];
   authUsername?: string;
   authPassword?: string;
+  lastClearedOrdersAt?: string;
+  lastResetWorkbookAt?: string;
 }
 
 export interface CreditEntry {
   id: string;
+  creditCustomerId?: string;
   businessDate: string;
   orderNumber: string;
   orderSequence: number;
@@ -128,6 +133,8 @@ export interface RemoteSyncState {
   unpaidCredits?: CreditEntry[];
   menuItems: MenuItem[];
   favouriteCustomers?: FavouriteCustomer[];
+  deletedOrderIds?: Record<string, string>;
+  deletedCreditIds?: Record<string, string>;
   config?: Partial<AppSettings>;
   archiveMessage?: string;
   error?: string;

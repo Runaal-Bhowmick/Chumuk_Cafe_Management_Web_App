@@ -11,14 +11,23 @@ import {
   Search,
 } from "lucide-react";
 import { InvoiceModal } from "@/components/InvoiceModal";
-import { formatCurrency, formatDisplayDateTime, getLocalDateKey } from "@/lib/format";
+import {
+  extractTrailingSequence,
+  formatCurrency,
+  formatDisplayDateTime,
+  getLocalDateKey,
+  parseSheetTimestamp,
+  parseSheetTimestampToIso,
+} from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { Order, PaymentMethod, SheetLedgerRow } from "@/lib/types";
 import { useToast } from "@/components/ToastProvider";
 
 function ledgerRowToOrder(row: SheetLedgerRow): Order {
-  const ts = row.timestamp || new Date().toISOString();
-  const parsedSeq = Number.parseInt(row.orderNumber, 10) || 0;
+  const parsedDate = parseSheetTimestamp(row.timestamp || "");
+  const ts =
+    parseSheetTimestampToIso(row.timestamp || "") || new Date().toISOString();
+  const parsedSeq = extractTrailingSequence(row.orderNumber);
   const method: PaymentMethod =
     row.paymentMethod === "Cash" || row.paymentMethod === "Both"
       ? row.paymentMethod
@@ -42,8 +51,8 @@ function ledgerRowToOrder(row: SheetLedgerRow): Order {
         ];
 
   return {
-    id: `sheet_${row.orderNumber}_${ts}`,
-    businessDate: getLocalDateKey(new Date(ts)),
+    id: row.orderNumber,
+    businessDate: getLocalDateKey(parsedDate),
     orderNumber: row.orderNumber,
     orderSequence: parsedSeq,
     customerName: row.customerName || "Customer",
@@ -249,7 +258,7 @@ export default function OrderHistoryPage() {
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-[#590505] px-2.5 py-0.5 font-mono text-xs font-bold text-[#FBE5C8]">
-                    #{order.orderNumber}
+                    {order.orderNumber}
                   </span>
                   <span className="text-base font-extrabold text-[#2D0A0A]">
                     {order.customerName}
@@ -269,8 +278,8 @@ export default function OrderHistoryPage() {
                         const ok = await retrySheetSync(order.id);
                         showToast(
                           ok
-                            ? `Order #${order.orderNumber} synced`
-                            : `Sync failed for #${order.orderNumber}`,
+                            ? `Order ${order.orderNumber} synced`
+                            : `Sync failed for ${order.orderNumber}`,
                           { tone: ok ? "success" : "error" }
                         );
                       }}

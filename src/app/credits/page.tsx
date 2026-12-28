@@ -41,6 +41,7 @@ import type { CreditEntry, PaymentMethod } from "@/lib/types";
 
 interface CustomerCreditGroup {
   customerKey: string;
+  creditCustomerId: string;
   customerName: string;
   whatsappNumber: string;
   entries: CreditEntry[];
@@ -99,7 +100,7 @@ export default function UnpaidCreditsPage() {
   useEffect(() => {
     if (!hydrated || isAlreadySpooShortUrl(cachedPreviewUrl)) return;
     let cancelled = false;
-    void shortenWithSpooMe(rawPreviewUrl, settings.spooApiKey).then((short) => {
+    void shortenWithSpooMe(rawPreviewUrl, settings).then((short) => {
       if (!cancelled && short && short !== rawPreviewUrl) {
         setShortPreviewByRaw((prev) => ({ ...prev, [rawPreviewUrl]: short }));
       }
@@ -107,7 +108,7 @@ export default function UnpaidCreditsPage() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, rawPreviewUrl, cachedPreviewUrl, settings.spooApiKey]);
+  }, [hydrated, rawPreviewUrl, cachedPreviewUrl, settings]);
 
   const activeShortPreview =
     shortPreviewByRaw[rawPreviewUrl] || cachedPreviewUrl || "";
@@ -137,6 +138,7 @@ export default function UnpaidCreditsPage() {
       if (!existing) {
         map.set(key, {
           customerKey: key,
+          creditCustomerId: entry.creditCustomerId || "CHMK-UC-001",
           customerName: entry.customerName || "Customer",
           whatsappNumber: entry.whatsappNumber,
           entries: [entry],
@@ -146,6 +148,9 @@ export default function UnpaidCreditsPage() {
         });
       } else {
         existing.entries.push(entry);
+        if (entry.creditCustomerId && existing.creditCustomerId === "CHMK-UC-001") {
+          existing.creditCustomerId = entry.creditCustomerId;
+        }
         existing.customerName = entry.customerName || existing.customerName;
         existing.whatsappNumber =
           entry.whatsappNumber || existing.whatsappNumber;
@@ -167,6 +172,7 @@ export default function UnpaidCreditsPage() {
     if (!q) return customerGroups;
     return customerGroups.filter(
       (g) =>
+        g.creditCustomerId.toLowerCase().includes(q) ||
         g.customerName.toLowerCase().includes(q) ||
         g.whatsappNumber.toLowerCase().includes(q) ||
         g.entries.some(
@@ -420,6 +426,9 @@ export default function UnpaidCreditsPage() {
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-[#590505]/30 bg-[#590505] px-2 py-0.5 font-mono text-[10px] font-bold text-[#FBE5C8]">
+                        {group.creditCustomerId}
+                      </span>
                       <h2 className="text-base font-extrabold text-[#590505] truncate">
                         {group.customerName}
                       </h2>
@@ -489,7 +498,7 @@ export default function UnpaidCreditsPage() {
                                   Day Entry #{idx + 1}
                                 </span>
                                 <span className="font-mono text-xs font-bold text-[#6E4B43]">
-                                  Order #{entry.orderNumber}
+                                  Order {entry.orderNumber}
                                 </span>
                                 {settings.googleScriptUrl && (
                                   <span
@@ -538,14 +547,14 @@ export default function UnpaidCreditsPage() {
                                   if (isStoreClosed) return;
                                   deleteCreditEntry(entry.id);
                                   showToast(
-                                    `Removed day entry #${entry.orderNumber}`,
+                                    `Removed day entry ${entry.orderNumber}`,
                                     {
                                       detail: `${group.customerName}'s balance recalculated & synced`,
                                       tone: "info",
                                     }
                                   );
                                 }}
-                                aria-label={`Delete credit entry #${entry.orderNumber}`}
+                                aria-label={`Delete credit entry ${entry.orderNumber}`}
                                 title="Delete this day's credit (repaid)"
                                 className="inline-flex items-center gap-1 rounded-xl border border-[#EF4444]/35 bg-[#FEE2E2]/80 px-2.5 py-1.5 text-[11px] font-extrabold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-40"
                               >
@@ -605,7 +614,7 @@ export default function UnpaidCreditsPage() {
                                           { tone: "info" }
                                         );
                                       }}
-                                      aria-label={`Decrease ${item.name} in credit #${entry.orderNumber}`}
+                                      aria-label={`Decrease ${item.name} in credit ${entry.orderNumber}`}
                                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] hover:bg-[#F2DFCF] disabled:cursor-not-allowed disabled:opacity-40"
                                     >
                                       <Minus className="h-3.5 w-3.5" />
@@ -628,7 +637,7 @@ export default function UnpaidCreditsPage() {
                                           { tone: "info" }
                                         );
                                       }}
-                                      aria-label={`Increase ${item.name} in credit #${entry.orderNumber}`}
+                                      aria-label={`Increase ${item.name} in credit ${entry.orderNumber}`}
                                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#590505] text-[#FBE5C8] hover:bg-[#3B0202] disabled:cursor-not-allowed disabled:opacity-40"
                                     >
                                       <Plus className="h-3.5 w-3.5" />

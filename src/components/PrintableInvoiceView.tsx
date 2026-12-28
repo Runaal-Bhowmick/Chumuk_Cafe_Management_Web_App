@@ -237,6 +237,8 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
   const socialKey = hydrated
     ? `${rawInstagramHref}::${rawGoogleBusinessHref}::${
         resolvedSettings.spooApiKey || ""
+      }::${resolvedSettings.spooApiKeyBackup1 || ""}::${
+        resolvedSettings.spooApiKeyBackup2 || ""
       }`
     : "";
 
@@ -251,8 +253,8 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
     if (!socialKey) return;
     let cancelled = false;
     Promise.all([
-      shortenWithSpooMe(rawInstagramHref, resolvedSettings.spooApiKey),
-      shortenWithSpooMe(rawGoogleBusinessHref, resolvedSettings.spooApiKey),
+      shortenWithSpooMe(rawInstagramHref, resolvedSettings),
+      shortenWithSpooMe(rawGoogleBusinessHref, resolvedSettings),
     ]).then(([shortIg, shortGoogle]) => {
       if (cancelled) return;
       setShortSocialState({
@@ -264,12 +266,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
     return () => {
       cancelled = true;
     };
-  }, [
-    rawGoogleBusinessHref,
-    rawInstagramHref,
-    resolvedSettings.spooApiKey,
-    socialKey,
-  ]);
+  }, [rawGoogleBusinessHref, rawInstagramHref, resolvedSettings, socialKey]);
 
   const activeSocial =
     shortSocialState.key === socialKey ? shortSocialState : null;
@@ -334,7 +331,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
       {/* Printable E-Bill Sheet */}
       {billOrder && (
         <article
-          aria-label={`Printable Invoice #${billOrder.orderNumber}`}
+          aria-label={`Printable Invoice ${billOrder.orderNumber}`}
           className="animate-scene-enter rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft print-reset sm:p-7 space-y-5"
         >
           {/* Cafe Branding Header Row */}
@@ -358,7 +355,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
 
             <div className="text-left sm:text-right space-y-1">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#D4802A]/45 bg-[#FDECD7] px-3 py-1 font-mono text-xs font-extrabold text-[#590505]">
-                Order #{billOrder.orderNumber}
+                Order ID: {billOrder.orderNumber}
               </div>
               <p className="font-mono text-xs text-[#6E4B43]">
                 {formatDisplayDateTime(

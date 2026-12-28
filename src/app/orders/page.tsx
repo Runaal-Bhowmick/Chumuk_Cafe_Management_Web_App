@@ -338,7 +338,7 @@ export default function OrdersAndBillingPage() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-full border border-[#D4802A]/50 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-xs font-extrabold text-[#590505]">
-                          #{order.orderNumber}
+                          {order.orderNumber}
                         </span>
                         <h2 className="text-base font-extrabold text-[#2D0A0A] truncate">
                           {order.customerName}
@@ -439,8 +439,8 @@ export default function OrdersAndBillingPage() {
                                     );
                                     showToast(
                                       nextQty <= 0
-                                        ? `Removed ${item.name} from #${order.orderNumber}`
-                                        : `${item.name} × ${nextQty} (#${order.orderNumber})`,
+                                        ? `Removed ${item.name} from ${order.orderNumber}`
+                                        : `${item.name} × ${nextQty} (${order.orderNumber})`,
                                       { tone: "info" }
                                     );
                                   }}
@@ -462,7 +462,7 @@ export default function OrdersAndBillingPage() {
                                       1
                                     );
                                     showToast(
-                                      `${item.name} × ${nextQty} (#${order.orderNumber})`,
+                                      `${item.name} × ${nextQty} (${order.orderNumber})`,
                                       { tone: "success" }
                                     );
                                   }}
@@ -479,7 +479,7 @@ export default function OrdersAndBillingPage() {
                                       item.menuItemId
                                     );
                                     showToast(
-                                      `Removed ${item.name} from #${order.orderNumber}`,
+                                      `Removed ${item.name} from ${order.orderNumber}`,
                                       { tone: "info" }
                                     );
                                   }}
@@ -519,7 +519,7 @@ export default function OrdersAndBillingPage() {
                                 onClick={() => {
                                   addMenuItemToPendingOrder(order.id, m);
                                   showToast(
-                                    `Added ${m.name} to #${order.orderNumber}`
+                                    `Added ${m.name} to ${order.orderNumber}`
                                   );
                                 }}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-2.5 py-1.5 text-xs font-bold text-[#590505] hover:border-[#590505] hover:bg-[#F3E7DC]"
@@ -568,7 +568,7 @@ export default function OrdersAndBillingPage() {
                                 const curSnap = `${order.customerName}|${order.whatsappNumber}`;
                                 if (prevSnap !== undefined && prevSnap !== curSnap) {
                                   showToast(
-                                    `Customer updated on #${order.orderNumber}`,
+                                    `Customer updated on ${order.orderNumber}`,
                                     { detail: order.customerName.trim() || undefined }
                                   );
                                 }
@@ -602,7 +602,7 @@ export default function OrdersAndBillingPage() {
                                 const curSnap = `${order.customerName}|${order.whatsappNumber}`;
                                 if (prevSnap !== undefined && prevSnap !== curSnap) {
                                   showToast(
-                                    `Customer updated on #${order.orderNumber}`,
+                                    `Customer updated on ${order.orderNumber}`,
                                     { detail: order.whatsappNumber.trim() || undefined }
                                   );
                                 }
@@ -635,7 +635,7 @@ export default function OrdersAndBillingPage() {
                               const curNotes = order.notes || "";
                               if (prevNotes !== undefined && prevNotes !== curNotes) {
                                 showToast(
-                                  `Notes updated on #${order.orderNumber}`,
+                                  `Notes updated on ${order.orderNumber}`,
                                   {
                                     detail: curNotes.trim() || "Cleared",
                                     tone: "info",
@@ -660,7 +660,7 @@ export default function OrdersAndBillingPage() {
                             updatePendingOrderPaymentMethod(order.id, method);
                             showToast(
                               `Payment method set to ${method}`,
-                              { detail: `Order #${order.orderNumber}`, tone: "info" }
+                              { detail: `Order ${order.orderNumber}`, tone: "info" }
                             );
                           }}
                           namePrefix={`edit-${order.id}`}
@@ -716,12 +716,12 @@ export default function OrdersAndBillingPage() {
                             setInvoiceOrderId(null);
                           }
                           deletePendingOrder(order.id);
-                          showToast(`Deleted Order #${order.orderNumber}`, {
+                          showToast(`Deleted Order ${order.orderNumber}`, {
                             detail: order.customerName,
                             tone: "info",
                           });
                         }}
-                        aria-label={`Delete Order #${order.orderNumber}`}
+                        aria-label={`Delete Order ${order.orderNumber}`}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#EF4444]/35 bg-[#FEE2E2]/80 px-3.5 py-2.5 text-xs font-extrabold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -768,7 +768,7 @@ export default function OrdersAndBillingPage() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-[#590505] px-2.5 py-0.5 font-mono text-xs font-bold text-[#FBE5C8]">
-                      #{order.orderNumber}
+                      {order.orderNumber}
                     </span>
                     <h3 className="text-base font-extrabold text-[#2D0A0A]">
                       {order.customerName}
@@ -795,8 +795,8 @@ export default function OrdersAndBillingPage() {
                           const ok = await retrySheetSync(order.id);
                           showToast(
                             ok
-                              ? `Order #${order.orderNumber} synced to Sheet`
-                              : `Sheet sync failed for #${order.orderNumber}`,
+                              ? `Order ${order.orderNumber} synced to Sheet`
+                              : `Sheet sync failed for ${order.orderNumber}`,
                             { tone: ok ? "success" : "error" }
                           );
                         }}

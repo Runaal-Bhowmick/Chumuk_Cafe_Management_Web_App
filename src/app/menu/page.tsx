@@ -295,6 +295,7 @@ export default function MenuManagerPage() {
 
       if (!q) return true;
       return (
+        item.id.toLowerCase().includes(q) ||
         item.name.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q) ||
         itemCat.toLowerCase().includes(q)
@@ -724,6 +725,9 @@ export default function MenuManagerPage() {
                     >
                       {item.name}
                     </h3>
+                    <span className="inline-flex items-center rounded-full border border-[#590505]/25 bg-[#590505]/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[#590505]">
+                      {item.id}
+                    </span>
                     {item.category && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-[#E5D1C1] bg-[#FAF2EA] px-2 py-0.5 font-mono text-[10px] font-bold text-[#6E4B43]">
                         <Tag className="h-2.5 w-2.5 text-[#D4802A]" />

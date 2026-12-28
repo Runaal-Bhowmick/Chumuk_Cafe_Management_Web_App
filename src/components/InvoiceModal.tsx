@@ -64,15 +64,15 @@ export function InvoiceModal({
   }, [effectiveOrder, settings]);
 
   const shortKey = urlPair
-    ? `${urlPair.rawPreviewUrl}::${urlPair.rawEBillUrl}::${settings.spooApiKey || ""}`
+    ? `${urlPair.rawPreviewUrl}::${urlPair.rawEBillUrl}::${settings.spooApiKey || ""}::${settings.spooApiKeyBackup1 || ""}::${settings.spooApiKeyBackup2 || ""}`
     : "";
 
   useEffect(() => {
     if (!urlPair || !shortKey) return;
     let cancelled = false;
     Promise.all([
-      shortenWithSpooMe(urlPair.rawPreviewUrl, settings.spooApiKey),
-      shortenWithSpooMe(urlPair.rawEBillUrl, settings.spooApiKey),
+      shortenWithSpooMe(urlPair.rawPreviewUrl, settings),
+      shortenWithSpooMe(urlPair.rawEBillUrl, settings),
     ]).then(([previewUrl, eBillUrl]) => {
       if (cancelled) return;
       setShortCache({ key: shortKey, previewUrl, eBillUrl });
@@ -80,7 +80,7 @@ export function InvoiceModal({
     return () => {
       cancelled = true;
     };
-  }, [settings.spooApiKey, shortKey, urlPair]);
+  }, [settings, shortKey, urlPair]);
 
   const activeShort = shortCache.key === shortKey ? shortCache : null;
 
@@ -109,7 +109,7 @@ export function InvoiceModal({
   ) => {
     if (!effectiveOrder || !urlPair) return;
     if (activeShort) {
-      showToast(`Opening WhatsApp bill for #${effectiveOrder.orderNumber}`, {
+      showToast(`Opening WhatsApp bill for ${effectiveOrder.orderNumber}`, {
         tone: "info",
       });
       return;
@@ -118,8 +118,8 @@ export function InvoiceModal({
     setOpeningWa(true);
     try {
       const [previewUrl, eBillUrl] = await Promise.all([
-        shortenWithSpooMe(urlPair.rawPreviewUrl, settings.spooApiKey),
-        shortenWithSpooMe(urlPair.rawEBillUrl, settings.spooApiKey),
+        shortenWithSpooMe(urlPair.rawPreviewUrl, settings),
+        shortenWithSpooMe(urlPair.rawEBillUrl, settings),
       ]);
       setShortCache({ key: shortKey, previewUrl, eBillUrl });
       const msg = buildWhatsAppInvoiceMessage(effectiveOrder, settings, {
@@ -132,7 +132,7 @@ export function InvoiceModal({
         settings.defaultCountryCode
       );
       if (url) {
-        showToast(`Opening WhatsApp bill for #${effectiveOrder.orderNumber}`, {
+        showToast(`Opening WhatsApp bill for ${effectiveOrder.orderNumber}`, {
           tone: "info",
         });
         window.open(url, "_blank", "noopener,noreferrer");
@@ -165,7 +165,7 @@ export function InvoiceModal({
     try {
       const completed = await markOrderAsPaid(effectiveOrder.id);
       if (completed) {
-        showToast(`Order #${completed.orderNumber} marked Paid!`, {
+        showToast(`Order ${completed.orderNumber} marked Paid!`, {
           detail: `${completed.customerName} • ${formatCurrency(
             completed.total,
             settings.currencySymbol,
@@ -188,7 +188,7 @@ export function InvoiceModal({
       className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-[#3B0202]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={`Invoice for Order #${effectiveOrder.orderNumber}`}
+      aria-label={`Invoice for Order ${effectiveOrder.orderNumber}`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -200,7 +200,7 @@ export function InvoiceModal({
             <ReceiptText className="h-5 w-5 text-[#D4802A]" />
             <div>
               <h2 className="text-base font-extrabold">
-                Digital Invoice #{effectiveOrder.orderNumber}
+                Digital Invoice • {effectiveOrder.orderNumber}
               </h2>
               <p className="font-mono text-[11px] text-[#FBE5C8]/80">
                 {formatDisplayDateTime(

@@ -261,7 +261,7 @@ export function OrderBuilder({
         paymentLabel: "Unpaid Credit",
         kind: "unpaid",
       });
-      showToast(`Added to Unpaid Credits #${credit.orderNumber}`, {
+      showToast(`Added to Unpaid Credits (${credit.orderNumber})`, {
         detail: `${credit.customerName} • ${formatCurrency(
           credit.total,
           settings.currencySymbol,
@@ -295,7 +295,7 @@ export function OrderBuilder({
       paymentLabel: order.paymentMethod,
       kind: "pending",
     });
-    showToast(`Order #${order.orderNumber} created`, {
+    showToast(`Order ${order.orderNumber} created`, {
       detail: `${order.customerName} • ${formatCurrency(
         order.total,
         settings.currencySymbol,
@@ -364,8 +364,8 @@ export function OrderBuilder({
             <div>
               <p className="text-sm font-extrabold text-[#590505]">
                 {createdSummary.kind === "unpaid"
-                  ? `Credit #${createdSummary.orderNumber} added to Unpaid Credits`
-                  : `Order #${createdSummary.orderNumber} added to Pending Payment`}
+                  ? `Credit ${createdSummary.orderNumber} added to Unpaid Credits`
+                  : `Order ${createdSummary.orderNumber} added to Pending Payment`}
               </p>
               <p
                 className={`text-xs ${
@@ -859,13 +859,13 @@ export function OrderBuilder({
             <HoldConfirmButton
               label={
                 isUnpaid
-                  ? `Save Unpaid Credit #${nextOrderNumber}`
-                  : `Create Order #${nextOrderNumber}`
+                  ? `Save Unpaid Credit (${nextOrderNumber})`
+                  : `Create Order (${nextOrderNumber})`
               }
               holdingLabel={
                 isUnpaid
-                  ? `Saving Credit #${nextOrderNumber}...`
-                  : `Creating #${nextOrderNumber}...`
+                  ? `Saving Credit ${nextOrderNumber}...`
+                  : `Creating ${nextOrderNumber}...`
               }
               hintText="Hold"
               onBeforeHold={validateOrderForm}

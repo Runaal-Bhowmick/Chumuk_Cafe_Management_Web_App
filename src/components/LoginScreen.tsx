@@ -20,29 +20,36 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   const activeLogoSrc = withBasePath(settings.logoImageUrl.trim() || "/logo.jpg");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError("");
+    setIsSubmitting(true);
 
-    const result = login(username, password, rememberDevice);
-    if (!result.ok) {
-      const msg = result.error || "Invalid username or password.";
-      setError(msg);
-      showToast(msg, { tone: "error" });
-      return;
-    }
+    try {
+      const result = await login(username, password, rememberDevice);
+      if (!result.ok) {
+        const msg = result.error || "Invalid username or password.";
+        setError(msg);
+        showToast(msg, { tone: "error" });
+        return;
+      }
 
-    showToast(`Welcome to ${settings.cafeName}!`, {
-      detail: `Signed in as ${username.trim()}`,
-      tone: "success",
-    });
+      showToast(`Welcome to ${settings.cafeName}!`, {
+        detail: `Signed in as ${username.trim() || settings.authUsername || "admin"}`,
+        tone: "success",
+      });
 
-    if (pathname === "/login" || pathname === "/login/") {
-      router.replace("/");
+      if (pathname === "/login" || pathname === "/login/") {
+        router.replace("/");
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -150,10 +157,13 @@ export function LoginScreen() {
 
             <button
               type="submit"
-              className="inline-flex min-h-[3.35rem] w-full items-center justify-center gap-2 rounded-2xl bg-[#590505] px-5 py-3.5 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] sm:text-base"
+              disabled={isSubmitting}
+              className="inline-flex min-h-[3.35rem] w-full items-center justify-center gap-2 rounded-2xl bg-[#590505] px-5 py-3.5 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:cursor-not-allowed disabled:opacity-65 sm:text-base"
             >
               <LogIn className="h-4 w-4 text-[#D4802A]" />
-              <span>Sign In to {settings.cafeName}</span>
+              <span>
+                {isSubmitting ? "Verifying..." : `Sign In to ${settings.cafeName}`}
+              </span>
             </button>
 
             <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] font-medium text-[#6E4B43]">

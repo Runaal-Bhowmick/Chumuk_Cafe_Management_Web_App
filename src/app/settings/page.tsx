@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -16,12 +17,13 @@ import {
   RotateCcw,
   Save,
   Smartphone,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { BusinessToggleButton } from "@/components/BusinessStatusControls";
-import { DEFAULT_SPOO_API_KEY, shortenWithSpooMe } from "@/lib/shortener";
+import { shortenWithSpooMe } from "@/lib/shortener";
 import { withBasePath } from "@/lib/basePath";
-import { formatOrderNumber } from "@/lib/format";
+import { formatOrderNumber, getDeviceSyncRawUrl } from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
 import {
   DEFAULT_AUTH_PASSWORD,
@@ -46,8 +48,86 @@ interface SettingsDraft {
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;
+  spooApiKeyBackup1?: string;
+  spooApiKeyBackup2?: string;
   authUsername?: string;
-  authPassword?: string;
+}
+
+interface SpooKeyFieldProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (val: string) => void;
+  onClear: () => void;
+  placeholder: string;
+  visible: boolean;
+  onToggleVisible: () => void;
+  onUseDefault?: () => void;
+  helperText?: React.ReactNode;
+}
+
+function SpooKeyField({
+  id,
+  label,
+  value,
+  onChange,
+  onClear,
+  placeholder,
+  visible,
+  onToggleVisible,
+  onUseDefault,
+  helperText,
+}: SpooKeyFieldProps) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <label htmlFor={id} className="block text-xs font-bold text-[#2D0A0A]">
+          {label}
+        </label>
+        <div className="flex items-center gap-2">
+          {onUseDefault && (
+            <button
+              type="button"
+              onClick={onUseDefault}
+              className="text-[11px] font-bold text-[#D4802A] hover:text-[#590505]"
+            >
+              Use Default Key
+            </button>
+          )}
+          {value && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="min-w-0 flex-1 rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={onToggleVisible}
+          aria-label={visible ? `Hide ${label}` : `Show ${label}`}
+          className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-3 text-xs font-bold text-[#590505] hover:bg-[#F2DFCF]"
+        >
+          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+        </button>
+      </div>
+      {helperText && (
+        <p className="mt-1 text-[11px] text-[#6E4B43]">{helperText}</p>
+      )}
+    </div>
+  );
 }
 
 export default function SettingsPage() {
@@ -62,6 +142,12 @@ export default function SettingsPage() {
     updateSettings,
     syncAllPendingToSheet,
     archiveFinishedMonthsNow,
+    runWorkbookMigrationNow,
+    changePassword,
+    clearAllOrders,
+    resetWorkbookData,
+    pendingOrders,
+    completedOrders,
     canInstallPwa,
     isStandalone,
     promptInstallPwa,
@@ -94,14 +180,29 @@ export default function SettingsPage() {
     draft.whatsappPreviewUrl ?? (settings.whatsappPreviewUrl || "");
   const siteBaseUrl = draft.siteBaseUrl ?? (settings.siteBaseUrl || "");
   const spooApiKey =
-    draft.spooApiKey ?? (settings.spooApiKey ?? DEFAULT_SPOO_API_KEY);
+    draft.spooApiKey ?? (settings.spooApiKey || "");
+  const spooApiKeyBackup1 =
+    draft.spooApiKeyBackup1 ?? (settings.spooApiKeyBackup1 || "");
+  const spooApiKeyBackup2 =
+    draft.spooApiKeyBackup2 ?? (settings.spooApiKeyBackup2 || "");
   const authUsername =
     draft.authUsername ?? (settings.authUsername || DEFAULT_AUTH_USERNAME);
-  const authPassword =
-    draft.authPassword ?? (settings.authPassword || DEFAULT_AUTH_PASSWORD);
 
   const [savedBanner, setSavedBanner] = useState(false);
+  const [previousPassword, setPreviousPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPrevPass, setShowPrevPass] = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [showConfirmPass, setShowConfirmPass] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordStatus, setPasswordStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const [showSpooKey, setShowSpooKey] = useState(false);
+  const [showSpooBackup1, setShowSpooBackup1] = useState(false);
+  const [showSpooBackup2, setShowSpooBackup2] = useState(false);
   const [shorteningPreview, setShorteningPreview] = useState(false);
   const [testingSheet, setTestingSheet] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<{
@@ -110,24 +211,53 @@ export default function SettingsPage() {
   } | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedSyncLink, setCopiedSyncLink] = useState(false);
+  const [copyingSyncLink, setCopyingSyncLink] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
+  const [dangerPassword, setDangerPassword] = useState("");
+  const [showDangerPassword, setShowDangerPassword] = useState(false);
+  const [dangerConfirmAction, setDangerConfirmAction] = useState<
+    "clear_orders" | "reset_workbook" | null
+  >(null);
+  const [dangerBusy, setDangerBusy] = useState(false);
+  const [dangerStatus, setDangerStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedGst = Math.max(0, Number(gstRate) || 0);
     const parsedSeq = Math.max(1, Math.floor(Number(nextOrderSequence) || 1));
-    const trimmedKey = spooApiKey.trim() || DEFAULT_SPOO_API_KEY;
+    const hasSheetUrl = Boolean(googleScriptUrl.trim());
+    const trimmedKey = spooApiKey.trim();
+    const trimmedBackup1 = spooApiKeyBackup1.trim();
+    const trimmedBackup2 = spooApiKeyBackup2.trim();
+    const hasAnyKey = Boolean(trimmedKey || trimmedBackup1 || trimmedBackup2);
+
+    if (hasAnyKey && !hasSheetUrl) {
+      showToast(
+        "Connect Workbook 1 Google Sheet URL first — API keys are stored in GSheet only",
+        { tone: "error" }
+      );
+      return;
+    }
+
+    const keyBundle = {
+      primary: trimmedKey,
+      backup1: trimmedBackup1,
+      backup2: trimmedBackup2,
+    };
 
     const [shortIg, shortGoogle, shortPreview] = await Promise.all([
-      instagramUrl.trim()
-        ? shortenWithSpooMe(instagramUrl.trim(), trimmedKey)
-        : Promise.resolve(""),
-      googleBusinessUrl.trim()
-        ? shortenWithSpooMe(googleBusinessUrl.trim(), trimmedKey)
-        : Promise.resolve(""),
-      whatsappPreviewUrl.trim()
-        ? shortenWithSpooMe(whatsappPreviewUrl.trim(), trimmedKey)
-        : Promise.resolve(""),
+      instagramUrl.trim() && hasAnyKey
+        ? shortenWithSpooMe(instagramUrl.trim(), keyBundle)
+        : Promise.resolve(instagramUrl.trim()),
+      googleBusinessUrl.trim() && hasAnyKey
+        ? shortenWithSpooMe(googleBusinessUrl.trim(), keyBundle)
+        : Promise.resolve(googleBusinessUrl.trim()),
+      whatsappPreviewUrl.trim() && hasAnyKey
+        ? shortenWithSpooMe(whatsappPreviewUrl.trim(), keyBundle)
+        : Promise.resolve(whatsappPreviewUrl.trim()),
     ]);
 
     updateSettings({
@@ -145,18 +275,71 @@ export default function SettingsPage() {
       googleBusinessUrl: shortGoogle,
       whatsappPreviewUrl: shortPreview,
       siteBaseUrl: siteBaseUrl.trim(),
-      spooApiKey: trimmedKey,
-      authUsername: authUsername.trim() || DEFAULT_AUTH_USERNAME,
-      authPassword: authPassword || DEFAULT_AUTH_PASSWORD,
+      ...(hasSheetUrl
+        ? {
+            spooApiKey: trimmedKey,
+            spooApiKeyBackup1: trimmedBackup1,
+            spooApiKeyBackup2: trimmedBackup2,
+          }
+        : {}),
     });
     setDraft({});
     setSavedBanner(true);
-    showToast("Settings saved & links shortened cleanly");
+    showToast(
+      hasSheetUrl
+        ? "Settings & API keys saved to Google Sheet cleanly"
+        : "Settings saved cleanly"
+    );
     setTimeout(() => setSavedBanner(false), 3000);
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (changingPassword) return;
+    setPasswordStatus(null);
+    setChangingPassword(true);
+    try {
+      const res = await changePassword({
+        currentPassword: previousPassword,
+        newPassword,
+        confirmPassword,
+        newUsername: authUsername.trim() || DEFAULT_AUTH_USERNAME,
+      });
+      if (!res.ok) {
+        const msg = res.error || "Unable to change password.";
+        setPasswordStatus({ ok: false, message: msg });
+        showToast(msg, { tone: "error" });
+        return;
+      }
+      setPreviousPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setDraft((d) => {
+        const next = { ...d };
+        delete next.authUsername;
+        return next;
+      });
+      const okMsg =
+        "Password updated and saved to Workbook 1 Google Sheet cleanly.";
+      setPasswordStatus({ ok: true, message: okMsg });
+      showToast("Password changed in Google Sheet cleanly");
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
   const handleShortenPreviewNow = async () => {
-    const trimmedKey = spooApiKey.trim() || DEFAULT_SPOO_API_KEY;
+    const keyBundle = {
+      primary: spooApiKey.trim(),
+      backup1: spooApiKeyBackup1.trim(),
+      backup2: spooApiKeyBackup2.trim(),
+    };
+    if (!keyBundle.primary && !keyBundle.backup1 && !keyBundle.backup2) {
+      showToast("Add at least one spoo.me API key (stored in Google Sheet) first", {
+        tone: "error",
+      });
+      return;
+    }
     const cleanBase = (
       siteBaseUrl.trim() ||
       "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
@@ -164,12 +347,12 @@ export default function SettingsPage() {
     const targetUrl = whatsappPreviewUrl.trim() || `${cleanBase}/preview.html`;
     setShorteningPreview(true);
     try {
-      const short = await shortenWithSpooMe(targetUrl, trimmedKey);
+      const short = await shortenWithSpooMe(targetUrl, keyBundle);
       setDraft((d) => ({ ...d, whatsappPreviewUrl: short }));
       if (short !== targetUrl) {
         showToast(`Preview link shortened: ${short}`);
       } else {
-        showToast("Could not shorten right now — check URL & API key", {
+        showToast("Could not shorten right now — check URL & API keys", {
           tone: "error",
         });
       }
@@ -227,6 +410,24 @@ export default function SettingsPage() {
     }
   };
 
+  const handleMigrateWorkbooks = async () => {
+    setTestingSheet(true);
+    setSheetStatus(null);
+    try {
+      const res = await runWorkbookMigrationNow();
+      const msg = res.ok
+        ? "Existing Workbook 1 & Workbook 2 entries updated cleanly (CHMK IDs, DD/MM/YY - HH:MM timestamps, center alignment, no GST % column)."
+        : res.error || "Workbook migration failed.";
+      setSheetStatus({ ok: res.ok, message: msg });
+      showToast(
+        res.ok ? "Workbook entries updated to v12 format" : msg,
+        { tone: res.ok ? "success" : "error" }
+      );
+    } finally {
+      setTestingSheet(false);
+    }
+  };
+
   const handleSyncPending = async () => {
     setTestingSheet(true);
     try {
@@ -253,14 +454,70 @@ export default function SettingsPage() {
 
   const handleCopySyncLink = async () => {
     const cleanUrl = googleScriptUrl.trim();
-    if (!cleanUrl || typeof window === "undefined") return;
-    const target = `${window.location.origin}${withBasePath("/")}?sheet=${encodeURIComponent(
-      cleanUrl
-    )}`;
-    await navigator.clipboard.writeText(target);
-    setCopiedSyncLink(true);
-    showToast("Device sync link copied");
-    setTimeout(() => setCopiedSyncLink(false), 2500);
+    if (!cleanUrl || typeof window === "undefined" || copyingSyncLink) return;
+    const rawTarget = getDeviceSyncRawUrl(
+      { googleScriptUrl: cleanUrl, siteBaseUrl },
+      window.location.origin,
+      withBasePath("/")
+    );
+    if (!rawTarget) return;
+
+    const keyBundle = {
+      primary: spooApiKey.trim(),
+      backup1: spooApiKeyBackup1.trim(),
+      backup2: spooApiKeyBackup2.trim(),
+    };
+    const hasAnyKey = Boolean(
+      keyBundle.primary || keyBundle.backup1 || keyBundle.backup2
+    );
+
+    setCopyingSyncLink(true);
+    try {
+      const finalUrl = hasAnyKey
+        ? await shortenWithSpooMe(rawTarget, keyBundle)
+        : rawTarget;
+      const isShortened = finalUrl !== rawTarget;
+
+      let copiedToClipboard = true;
+      try {
+        await navigator.clipboard.writeText(finalUrl);
+      } catch {
+        copiedToClipboard = false;
+      }
+
+      if (copiedToClipboard) {
+        setCopiedSyncLink(true);
+        setTimeout(() => setCopiedSyncLink(false), 2500);
+      }
+
+      if (isShortened) {
+        setSheetStatus({
+          ok: true,
+          message: copiedToClipboard
+            ? `Shortened device sync link copied: ${finalUrl}`
+            : `Shortened device sync link ready: ${finalUrl}`,
+        });
+        showToast("Shortened device sync link copied!", {
+          detail: finalUrl,
+        });
+      } else {
+        const fallbackNote = hasAnyKey
+          ? "Could not shorten via spoo.me right now — copied full sync link."
+          : "Copied full sync link (add a spoo.me API key above to auto-shorten).";
+        setSheetStatus({
+          ok: !hasAnyKey,
+          message: `${fallbackNote} ${finalUrl}`,
+        });
+        showToast(
+          hasAnyKey
+            ? "Shortener unavailable — copied full sync link"
+            : "Device sync link copied (add spoo.me key to shorten)",
+          { tone: "info" }
+        );
+      }
+    } finally {
+      setCopyingSyncLink(false);
+    }
   };
 
   const handleExport = () => {
@@ -284,6 +541,47 @@ export default function SettingsPage() {
     setBackupMessage(res.message);
     showToast(res.message, { tone: res.ok ? "success" : "error" });
     e.target.value = "";
+  };
+
+  const handleExecuteDangerAction = async () => {
+    if (!dangerConfirmAction || dangerBusy) return;
+    setDangerStatus(null);
+    setDangerBusy(true);
+    try {
+      if (dangerConfirmAction === "clear_orders") {
+        const res = await clearAllOrders(dangerPassword);
+        if (!res.ok) {
+          const msg = res.error || "Could not clear orders.";
+          setDangerStatus({ ok: false, message: msg });
+          showToast(msg, { tone: "error" });
+          return;
+        }
+        setDangerPassword("");
+        setDangerConfirmAction(null);
+        const okMsg = settings.googleScriptUrl.trim()
+          ? "Cleared all Pending & Completed orders from app and Workbook 1."
+          : "Cleared all local Pending & Completed orders.";
+        setDangerStatus({ ok: true, message: okMsg });
+        showToast("All Pending & Completed orders cleared");
+      } else {
+        const res = await resetWorkbookData(dangerPassword);
+        if (!res.ok) {
+          const msg = res.error || "Could not delete Workbook 1 data.";
+          setDangerStatus({ ok: false, message: msg });
+          showToast(msg, { tone: "error" });
+          return;
+        }
+        setDangerPassword("");
+        setDangerConfirmAction(null);
+        const okMsg = settings.googleScriptUrl.trim()
+          ? "All data in Workbook 1 and local app reset cleanly (Order ID reset to 000001)."
+          : "All local app data reset cleanly (Order ID reset to 000001).";
+        setDangerStatus({ ok: true, message: okMsg });
+        showToast("Workbook 1 & app data reset cleanly");
+      }
+    } finally {
+      setDangerBusy(false);
+    }
   };
 
   return (
@@ -425,67 +723,58 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid gap-4">
-            {/* 1. spoo.me API Key Placeholder */}
-            <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <label
-                  htmlFor="settings-spoo-api-key"
-                  className="block text-xs font-bold text-[#2D0A0A]"
-                >
-                  spoo.me API Key
-                </label>
-                <div className="flex items-center gap-2">
-                  {spooApiKey !== DEFAULT_SPOO_API_KEY && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft((d) => ({
-                          ...d,
-                          spooApiKey: DEFAULT_SPOO_API_KEY,
-                        }))
-                      }
-                      className="text-[11px] font-bold text-[#D4802A] hover:text-[#590505]"
-                    >
-                      Use Default Key
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setDraft((d) => ({ ...d, spooApiKey: "" }))}
-                    className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
-                  >
-                    Clear
-                  </button>
-                </div>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  id="settings-spoo-api-key"
-                  type={showSpooKey ? "text" : "password"}
-                  value={spooApiKey}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, spooApiKey: e.target.value }))
-                  }
-                  placeholder="Enter your spoo.me API key (e.g., spoo_...)"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowSpooKey((prev) => !prev)}
-                  aria-label={showSpooKey ? "Hide API key" : "Show API key"}
-                  className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-3 text-xs font-bold text-[#590505] hover:bg-[#F2DFCF]"
-                >
-                  {showSpooKey ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
-              </div>
-              <p className="mt-1 text-[11px] text-[#6E4B43]">
-                Used with <code>spoo.me/api/v1/shorten</code> for E-Bill, Preview, Instagram, and G Business links. Leaving blank falls back to the built-in default key on save.
-              </p>
+            {/* 1. Primary spoo.me API Key + 2 Fallback API Keys */}
+            <SpooKeyField
+              id="settings-spoo-api-key"
+              label="Primary spoo.me API Key"
+              value={spooApiKey}
+              onChange={(val) => setDraft((d) => ({ ...d, spooApiKey: val }))}
+              onClear={() => setDraft((d) => ({ ...d, spooApiKey: "" }))}
+              placeholder="Primary spoo.me API key (stored in GSheet only)"
+              visible={showSpooKey}
+              onToggleVisible={() => setShowSpooKey((prev) => !prev)}
+            />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SpooKeyField
+                id="settings-spoo-fallback-1"
+                label="Fallback API Key 1 (Backup)"
+                value={spooApiKeyBackup1}
+                onChange={(val) =>
+                  setDraft((d) => ({ ...d, spooApiKeyBackup1: val }))
+                }
+                onClear={() =>
+                  setDraft((d) => ({ ...d, spooApiKeyBackup1: "" }))
+                }
+                placeholder="Fallback API key 1 (stored in GSheet only)"
+                visible={showSpooBackup1}
+                onToggleVisible={() => setShowSpooBackup1((prev) => !prev)}
+              />
+
+              <SpooKeyField
+                id="settings-spoo-fallback-2"
+                label="Fallback API Key 2 (Backup)"
+                value={spooApiKeyBackup2}
+                onChange={(val) =>
+                  setDraft((d) => ({ ...d, spooApiKeyBackup2: val }))
+                }
+                onClear={() =>
+                  setDraft((d) => ({ ...d, spooApiKeyBackup2: "" }))
+                }
+                placeholder="Fallback API key 2 (stored in GSheet only)"
+                visible={showSpooBackup2}
+                onToggleVisible={() => setShowSpooBackup2((prev) => !prev)}
+              />
             </div>
+
+            <p className="-mt-2 text-[11px] text-[#6E4B43]">
+              <strong>Stored in Google Sheet (<code>AppConfig</code>) only</strong> — never saved in GitHub code or browser <code>localStorage</code>. Connect Workbook 1 below first; if Primary fails, the app retries Fallback 1 and then Fallback 2 automatically.
+            </p>
+            {!googleScriptUrl.trim() && (
+              <p className="rounded-xl border border-[#D4802A]/45 bg-[#FFF5E8] px-3 py-2 text-[11px] font-bold text-[#590505]">
+                Workbook 1 Google Sheet URL is not set yet — enter it below before saving API keys so keys stay stored solely in your Google Sheet.
+              </p>
+            )}
 
             <div className="grid gap-4 sm:grid-cols-2">
               {/* 2. Instagram URL Placeholder */}
@@ -683,7 +972,7 @@ export default function SettingsPage() {
 
             <div>
               <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                Next Continuous Order #
+                Next Continuous Order ID
               </label>
               <input
                 type="number"
@@ -698,7 +987,7 @@ export default function SettingsPage() {
                 className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
               />
               <p className="mt-1 font-mono text-[11px] text-[#6E4B43]">
-                Preview: #{formatOrderNumber(Number(nextOrderSequence) || 1)}
+                Preview: {formatOrderNumber(Number(nextOrderSequence) || 1)}
               </p>
             </div>
           </div>
@@ -830,18 +1119,33 @@ export default function SettingsPage() {
 
             <button
               type="button"
-              disabled={!googleScriptUrl.trim()}
+              disabled={testingSheet || !googleScriptUrl.trim()}
+              onClick={handleMigrateWorkbooks}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#590505]/30 bg-[#590505] px-3.5 py-2 text-xs font-extrabold text-[#FBE5C8] hover:bg-[#3B0202] disabled:opacity-40"
+            >
+              <span>Update Existing Workbook Entries (v12)</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!googleScriptUrl.trim() || copyingSyncLink}
               onClick={handleCopySyncLink}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4802A]/50 bg-[#FDECD7] px-3.5 py-2 text-xs font-bold text-[#590505] disabled:opacity-40"
             >
               {copiedSyncLink ? (
                 <Check className="h-3.5 w-3.5 text-[#0B5C45]" />
               ) : (
-                <Link2 className="h-3.5 w-3.5 text-[#D4802A]" />
+                <Link2
+                  className={`h-3.5 w-3.5 text-[#D4802A] ${
+                    copyingSyncLink ? "animate-spin" : ""
+                  }`}
+                />
               )}
               <span>
-                {copiedSyncLink
-                  ? "Copied Device Sync Link"
+                {copyingSyncLink
+                  ? "Shortening Sync Link..."
+                  : copiedSyncLink
+                  ? "Copied Shortened Sync Link"
                   : "Copy Sync Link for Other Devices"}
               </span>
             </button>
@@ -864,9 +1168,9 @@ export default function SettingsPage() {
 
           {settings.googleScriptUrl &&
             liveSyncStatus.state === "synced" &&
-            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 9) && (
+            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 14) && (
               <p className="rounded-xl border border-[#D4802A]/50 bg-[#FFF5E8] px-3.5 py-2 text-xs font-bold text-[#590505]">
-                Your connected Apps Script deployment is older than Sync v9. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
+                Your connected Apps Script deployment is older than Sync v14. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy (physically removes deleted rows from Google Sheets &amp; enables v14 sync).
               </p>
             )}
 
@@ -883,70 +1187,6 @@ export default function SettingsPage() {
           )}
         </section>
 
-        {/* Login & Security */}
-        <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Lock className="h-4 w-4 text-[#590505]" />
-              <h2 className="text-base font-extrabold text-[#590505]">
-                Login &amp; Security
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                logout();
-                showToast("Signed out cleanly", { tone: "info" });
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#590505]/25 bg-[#FBEADB] px-3 py-1.5 text-xs font-bold text-[#590505] hover:bg-[#FDECD7]"
-            >
-              <LogOut className="h-3.5 w-3.5 text-[#D4802A]" />
-              <span>Log Out ({authUser || "admin"})</span>
-            </button>
-          </div>
-          <p className="text-xs text-[#6E4B43]">
-            Defaults: Username <code>{DEFAULT_AUTH_USERNAME}</code> • Password{" "}
-            <code>{DEFAULT_AUTH_PASSWORD}</code>. Update below and click{" "}
-            <strong>Save Settings</strong> if you want custom credentials.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="settings-auth-username"
-                className="mb-1 block text-xs font-bold text-[#2D0A0A]"
-              >
-                Login Username
-              </label>
-              <input
-                id="settings-auth-username"
-                type="text"
-                value={authUsername}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, authUsername: e.target.value }))
-                }
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="settings-auth-password"
-                className="mb-1 block text-xs font-bold text-[#2D0A0A]"
-              >
-                Login Password
-              </label>
-              <input
-                id="settings-auth-password"
-                type="password"
-                value={authPassword}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, authPassword: e.target.value }))
-                }
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
-              />
-            </div>
-          </div>
-        </section>
-
         <button
           type="submit"
           className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-6 py-3.5 text-sm font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202]"
@@ -954,6 +1194,138 @@ export default function SettingsPage() {
           <Save className="h-4 w-4 text-[#D4802A]" />
           <span>Save Settings</span>
         </button>
+      </form>
+
+      {/* Login & Security — Change Password (Verified & Stored in GSheet) */}
+      <form
+        onSubmit={handleChangePassword}
+        className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 text-[#590505]" />
+            <h2 className="text-base font-extrabold text-[#590505]">
+              Change Password &amp; Login Security
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              showToast("Signed out cleanly", { tone: "info" });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#590505]/25 bg-[#FBEADB] px-3 py-1.5 text-xs font-bold text-[#590505] hover:bg-[#FDECD7]"
+          >
+            <LogOut className="h-3.5 w-3.5 text-[#D4802A]" />
+            <span>Log Out ({authUser || "admin"})</span>
+          </button>
+        </div>
+
+        <p className="text-xs text-[#6E4B43]">
+          Defaults before first change: Username <code>{DEFAULT_AUTH_USERNAME}</code> • Password{" "}
+          <code>{DEFAULT_AUTH_PASSWORD}</code>. To set a new password, enter your{" "}
+          <strong>previous password</strong> first — updated passwords are stored strictly in{" "}
+          <strong>Workbook 1 Google Sheet</strong> (never browser storage).
+        </p>
+
+        {!settings.googleScriptUrl.trim() && (
+          <p className="rounded-xl border border-[#D4802A]/45 bg-[#FFF5E8] px-3.5 py-2 text-xs font-bold text-[#590505]">
+            Connect &amp; save your Workbook 1 Google Script URL above before changing your password so it can be stored in Google Sheets.
+          </p>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="settings-auth-username"
+              className="mb-1 block text-xs font-bold text-[#2D0A0A]"
+            >
+              Login Username
+            </label>
+            <input
+              id="settings-auth-username"
+              type="text"
+              autoComplete="username"
+              value={authUsername}
+              onChange={(e) => {
+                setPasswordStatus(null);
+                setDraft((d) => ({ ...d, authUsername: e.target.value }));
+              }}
+              className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-sm focus:border-[#590505] focus:outline-none"
+            />
+          </div>
+
+          <SpooKeyField
+            id="settings-prev-password"
+            label="Previous Password (Required)"
+            value={previousPassword}
+            onChange={(val) => {
+              setPasswordStatus(null);
+              setPreviousPassword(val);
+            }}
+            onClear={() => setPreviousPassword("")}
+            placeholder="Enter previous/current password"
+            visible={showPrevPass}
+            onToggleVisible={() => setShowPrevPass((prev) => !prev)}
+          />
+
+          <SpooKeyField
+            id="settings-new-password"
+            label="New Password"
+            value={newPassword}
+            onChange={(val) => {
+              setPasswordStatus(null);
+              setNewPassword(val);
+            }}
+            onClear={() => setNewPassword("")}
+            placeholder="Enter new password"
+            visible={showNewPass}
+            onToggleVisible={() => setShowNewPass((prev) => !prev)}
+          />
+
+          <SpooKeyField
+            id="settings-confirm-password"
+            label="Confirm New Password"
+            value={confirmPassword}
+            onChange={(val) => {
+              setPasswordStatus(null);
+              setConfirmPassword(val);
+            }}
+            onClear={() => setConfirmPassword("")}
+            placeholder="Re-enter new password"
+            visible={showConfirmPass}
+            onToggleVisible={() => setShowConfirmPass((prev) => !prev)}
+          />
+        </div>
+
+        {passwordStatus && (
+          <p
+            role={passwordStatus.ok ? "status" : "alert"}
+            className={`rounded-xl border px-3.5 py-2 text-xs font-bold ${
+              passwordStatus.ok
+                ? "border-[#10B981]/40 bg-[#E8F6EF] text-[#0B5C45]"
+                : "border-[#EF4444]/30 bg-[#FEE2E2] text-[#B91C1C]"
+            }`}
+          >
+            {passwordStatus.message}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <p className="text-[11px] text-[#6E4B43]">
+            Verified against Google Sheet before saving.
+          </p>
+          <button
+            type="submit"
+            disabled={changingPassword || !settings.googleScriptUrl.trim()}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-5 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-[#D4802A]" />
+            <span>
+              {changingPassword ? "Updating Password..." : "Change Password"}
+            </span>
+          </button>
+        </div>
       </form>
 
       {/* Local Data Backup */}
@@ -997,6 +1369,143 @@ export default function SettingsPage() {
         </div>
         {backupMessage && (
           <p className="text-xs font-bold text-[#0B5C45]">{backupMessage}</p>
+        )}
+      </section>
+
+      {/* Danger Zone — Password-Protected Clear Orders & Workbook 1 Reset */}
+      <section
+        aria-label="Danger Zone"
+        className="space-y-4 rounded-3xl border-2 border-[#EF4444]/40 bg-[#FFF5F5] p-5 shadow-soft"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-[#B91C1C]">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              <h2 className="text-base font-extrabold tracking-tight">
+                Danger Zone
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-[#7F1D1D]">
+              Irreversible actions require your <strong>current password</strong>.
+              Currently active in queue:{" "}
+              <strong>{pendingOrders.length}</strong> Pending •{" "}
+              <strong>{completedOrders.length}</strong> Completed.
+            </p>
+          </div>
+        </div>
+
+        <SpooKeyField
+          id="danger-current-password"
+          label="Current Password (Required to Unlock)"
+          value={dangerPassword}
+          onChange={(val) => {
+            setDangerStatus(null);
+            setDangerPassword(val);
+          }}
+          onClear={() => {
+            setDangerPassword("");
+            setDangerConfirmAction(null);
+          }}
+          placeholder="Enter current password to unlock Danger actions"
+          visible={showDangerPassword}
+          onToggleVisible={() => setShowDangerPassword((prev) => !prev)}
+        />
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#EF4444]/30 bg-[#FFF9F2] p-4">
+            <div className="space-y-1">
+              <p className="text-xs font-extrabold text-[#B91C1C]">
+                Clear All Order Entries
+              </p>
+              <p className="text-[11px] text-[#6E4B43]">
+                Deletes all <strong>Pending Payment</strong> &amp;{" "}
+                <strong>Completed Payment</strong> order entries from Orders &amp; Billing and Workbook 1 (<code>LiveOrders</code>, <code>SalesLedger</code>, <code>MidnightArchive</code>). Menu, Favourites &amp; Unpaid Credits stay untouched.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!dangerPassword || dangerBusy}
+              onClick={() => {
+                setDangerStatus(null);
+                setDangerConfirmAction("clear_orders");
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#EF4444]/50 bg-[#FEE2E2] px-3.5 py-2.5 text-xs font-extrabold text-[#B91C1C] transition-colors hover:bg-[#FECACA] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Clear All Orders (Pending &amp; Completed)</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#B91C1C]/40 bg-[#FFF9F2] p-4">
+            <div className="space-y-1">
+              <p className="text-xs font-extrabold text-[#991B1B]">
+                Delete All Data in Workbook 1 (Reset)
+              </p>
+              <p className="text-[11px] text-[#6E4B43]">
+                Wipes all orders, sales ledger, unpaid credits, menu items, and favourites from <strong>Workbook 1</strong> &amp; this app, and resets continuous Order ID to <code>000001</code>. Keeps your password, API keys &amp; Workbook 2 archives safe.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!dangerPassword || dangerBusy}
+              onClick={() => {
+                setDangerStatus(null);
+                setDangerConfirmAction("reset_workbook");
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#B91C1C] px-3.5 py-2.5 text-xs font-extrabold text-[#FFF9F2] shadow-soft transition-colors hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>Delete All Workbook 1 Data / Reset</span>
+            </button>
+          </div>
+        </div>
+
+        {dangerConfirmAction && (
+          <div className="space-y-2.5 rounded-2xl border border-[#EF4444] bg-[#FEE2E2]/85 p-4">
+            <p className="text-xs font-extrabold text-[#7F1D1D]">
+              {dangerConfirmAction === "clear_orders"
+                ? "Confirm: Permanently clear all Pending & Completed orders from the app and Workbook 1?"
+                : "Confirm: Permanently delete ALL data in Workbook 1 (orders, sales ledger, unpaid credits, menu, favourites) and reset Order ID counter to 000001?"}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={dangerBusy}
+                onClick={handleExecuteDangerAction}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#B91C1C] px-4 py-2 text-xs font-extrabold text-[#FFF9F2] hover:bg-[#7F1D1D] disabled:opacity-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>
+                  {dangerBusy
+                    ? "Executing..."
+                    : dangerConfirmAction === "clear_orders"
+                    ? "Yes, Clear All Orders"
+                    : "Yes, Reset Workbook 1"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={dangerBusy}
+                onClick={() => setDangerConfirmAction(null)}
+                className="inline-flex items-center rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-4 py-2 text-xs font-bold text-[#2D0A0A] hover:bg-[#FBEADB] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {dangerStatus && (
+          <p
+            role={dangerStatus.ok ? "status" : "alert"}
+            className={`rounded-xl border px-3.5 py-2 text-xs font-bold ${
+              dangerStatus.ok
+                ? "border-[#10B981]/40 bg-[#E8F6EF] text-[#0B5C45]"
+                : "border-[#EF4444]/50 bg-[#FEE2E2] text-[#B91C1C]"
+            }`}
+          >
+            {dangerStatus.message}
+          </p>
         )}
       </section>
     </div>

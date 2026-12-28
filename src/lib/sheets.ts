@@ -1,3 +1,4 @@
+import { extractTrailingSequence } from "./format";
 import type {
   AppSettings,
   CreditEntry,
@@ -116,11 +117,13 @@ export async function syncCreditUpsertToSheet(
 
 export async function syncMenuItemsToSheet(
   scriptUrl: string,
-  items: MenuItem[]
+  items: MenuItem[],
+  replaceAll = false
 ): Promise<{ ok: boolean; menuItems?: MenuItem[]; error?: string }> {
   const res = await postToAppsScript<{ menuItems?: MenuItem[] }>(scriptUrl, {
     action: "upsert_menu",
     items,
+    replaceAll,
   });
   return {
     ok: res.ok,
@@ -131,7 +134,8 @@ export async function syncMenuItemsToSheet(
 
 export async function syncFavouritesToSheet(
   scriptUrl: string,
-  items: FavouriteCustomer[]
+  items: FavouriteCustomer[],
+  replaceAll = false
 ): Promise<{
   ok: boolean;
   favouriteCustomers?: FavouriteCustomer[];
@@ -142,6 +146,7 @@ export async function syncFavouritesToSheet(
   }>(scriptUrl, {
     action: "upsert_favourites",
     items,
+    replaceAll,
   });
   return {
     ok: res.ok,
@@ -152,8 +157,11 @@ export async function syncFavouritesToSheet(
 
 export async function syncSettingsToSheet(
   scriptUrl: string,
-  settings: AppSettings
+  settings: AppSettings,
+  options?: { includeApiKeys?: boolean; includeAuth?: boolean }
 ): Promise<{ ok: boolean; error?: string }> {
+  const includeKeys = Boolean(options?.includeApiKeys);
+  const includeAuth = Boolean(options?.includeAuth);
   const res = await postToAppsScript(scriptUrl, {
     action: "save_settings",
     settings: {
@@ -171,7 +179,19 @@ export async function syncSettingsToSheet(
       googleBusinessUrl: settings.googleBusinessUrl ?? "",
       whatsappPreviewUrl: settings.whatsappPreviewUrl ?? "",
       siteBaseUrl: settings.siteBaseUrl ?? "",
-      spooApiKey: settings.spooApiKey ?? "",
+      ...(includeKeys
+        ? {
+            spooApiKey: settings.spooApiKey ?? "",
+            spooApiKeyBackup1: settings.spooApiKeyBackup1 ?? "",
+            spooApiKeyBackup2: settings.spooApiKeyBackup2 ?? "",
+          }
+        : {}),
+      ...(includeAuth
+        ? {
+            authUsername: settings.authUsername ?? "",
+            authPassword: settings.authPassword ?? "",
+          }
+        : {}),
       menuCategories: settings.menuCategories,
       configUpdatedAt: settings.configUpdatedAt,
     },
@@ -185,6 +205,76 @@ export async function triggerRemoteMidnightReset(
 ): Promise<RemoteSyncState> {
   const res = await postToAppsScript<RemoteSyncState>(scriptUrl, {
     action: "midnight_reset",
+    businessDate,
+  });
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      businessDate,
+      lastResetDate: businessDate,
+      nextOrderSequence: 1,
+      liveOrders: [],
+      menuItems: [],
+      error: res.error,
+    };
+  }
+  return res.data;
+}
+
+export async function triggerWorkbookMigration(
+  scriptUrl: string
+): Promise<{
+  ok: boolean;
+  migratedRows?: number;
+  archiveTabsMigrated?: number;
+  error?: string;
+}> {
+  const res = await postToAppsScript<{
+    migratedRows?: number;
+    archiveTabsMigrated?: number;
+  }>(scriptUrl, {
+    action: "migrate_workbooks",
+  });
+  return {
+    ok: res.ok,
+    migratedRows: res.data?.migratedRows || 0,
+    archiveTabsMigrated: res.data?.archiveTabsMigrated || 0,
+    error: res.error,
+  };
+}
+
+export async function triggerClearAllOrders(
+  scriptUrl: string,
+  clearedAt: string,
+  businessDate: string
+): Promise<RemoteSyncState> {
+  const res = await postToAppsScript<RemoteSyncState>(scriptUrl, {
+    action: "clear_orders",
+    clearedAt,
+    businessDate,
+  });
+  if (!res.ok || !res.data) {
+    return {
+      ok: false,
+      businessDate,
+      lastResetDate: businessDate,
+      nextOrderSequence: 1,
+      liveOrders: [],
+      menuItems: [],
+      error: res.error,
+    };
+  }
+  return res.data;
+}
+
+export async function triggerResetWorkbook1(
+  scriptUrl: string,
+  resetAt: string,
+  businessDate: string
+): Promise<RemoteSyncState> {
+  const res = await postToAppsScript<RemoteSyncState>(scriptUrl, {
+    action: "reset_workbook",
+    resetAt,
     businessDate,
   });
   if (!res.ok || !res.data) {
@@ -431,15 +521,15 @@ export async function fetchOrderInvoiceById(
 
   const normalizeTarget = (val: string) => {
     const clean = val.trim().replace(/^#/, "");
-    const digitsOnly = clean.replace(/^0+/, "");
-    return { raw: clean.toLowerCase(), num: digitsOnly.toLowerCase() };
+    const seq = extractTrailingSequence(clean);
+    return { raw: clean.toLowerCase(), seq };
   };
   const wanted = normalizeTarget(target);
   const matchesId = (candidateId?: string, candidateNum?: string) => {
     if (candidateId && candidateId.trim().toLowerCase() === wanted.raw) return true;
     if (candidateNum) {
       const c = normalizeTarget(candidateNum);
-      if (c.raw === wanted.raw || (wanted.num && c.num === wanted.num)) return true;
+      if (c.raw === wanted.raw || (wanted.seq > 0 && c.seq === wanted.seq)) return true;
     }
     return false;
   };
@@ -508,10 +598,10 @@ export async function fetchOrderInvoiceById(
     }
 
     const rowToOrder = (r: SheetLedgerRow): Order => ({
-      id: `sheet_${r.orderNumber}`,
+      id: r.orderNumber,
       businessDate: (r.timestamp || "").slice(0, 10) || todayKey,
       orderNumber: r.orderNumber,
-      orderSequence: Number.parseInt(r.orderNumber, 10) || 0,
+      orderSequence: extractTrailingSequence(r.orderNumber),
       customerName: r.customerName || "Customer",
       whatsappNumber: r.whatsappNumber || "",
       paymentMethod:
@@ -619,9 +709,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 10
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v10)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v10.`,
+          data.syncVersion && data.syncVersion >= 14
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v14)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v14.`,
       };
     }
     return {

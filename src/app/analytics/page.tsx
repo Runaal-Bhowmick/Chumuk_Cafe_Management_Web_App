@@ -9,7 +9,7 @@ import {
   Database,
   RefreshCw,
 } from "lucide-react";
-import { formatCurrency, roundMoney } from "@/lib/format";
+import { formatCurrency, parseSheetTimestamp, roundMoney } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { AnalyticsPeriod, SheetLedgerRow } from "@/lib/types";
 import { useToast } from "@/components/ToastProvider";
@@ -292,7 +292,7 @@ export default function AnalyticsPage() {
     if (isArchiveView) {
       if (workbook2Rows) {
         for (const row of workbook2Rows) {
-          const dt = new Date(row.timestamp);
+          const dt = parseSheetTimestamp(row.timestamp);
           if (Number.isNaN(dt.getTime())) continue;
           const key = row.orderNumber || `${row.timestamp}-${row.total}`;
           byOrder.set(key, {
@@ -312,7 +312,7 @@ export default function AnalyticsPage() {
 
     if (workbook1Rows) {
       for (const row of workbook1Rows) {
-        const dt = new Date(row.timestamp);
+        const dt = parseSheetTimestamp(row.timestamp);
         if (Number.isNaN(dt.getTime())) continue;
         const key = row.orderNumber || `${row.timestamp}-${row.total}`;
         byOrder.set(key, {
