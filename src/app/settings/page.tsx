@@ -6,6 +6,9 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   Link2,
   Lock,
   LogOut,
@@ -98,6 +101,7 @@ export default function SettingsPage() {
     draft.authPassword ?? (settings.authPassword || DEFAULT_AUTH_PASSWORD);
 
   const [savedBanner, setSavedBanner] = useState(false);
+  const [showSpooKey, setShowSpooKey] = useState(false);
   const [shorteningPreview, setShorteningPreview] = useState(false);
   const [testingSheet, setTestingSheet] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<{
@@ -402,104 +406,221 @@ export default function SettingsPage() {
               Show text next to header logo (leave unchecked for Logo Only)
             </span>
           </label>
+        </section>
 
-          <div className="grid gap-4 pt-1 sm:grid-cols-2">
+        {/* E-Bill Links, Preview & spoo.me Shortener API */}
+        <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                Instagram Profile URL (for E-Bill Follow link)
-              </label>
-              <input
-                type="url"
-                value={instagramUrl}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, instagramUrl: e.target.value }))
-                }
-                placeholder="https://www.instagram.com/yourcafe/"
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
-              />
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-[#D4802A]" />
+                <h2 className="text-base font-extrabold text-[#590505]">
+                  spoo.me API Key, Instagram &amp; G Business URLs
+                </h2>
+              </div>
+              <p className="mt-0.5 text-xs text-[#6E4B43]">
+                Update your link shortener API key, Instagram URL, and Google Business review link below. Saving automatically shortens all E-Bill &amp; Preview URLs via <code>spoo.me</code>.
+              </p>
             </div>
+          </div>
 
+          <div className="grid gap-4">
+            {/* 1. spoo.me API Key Placeholder */}
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                Google Business Review Link (for E-Bill Ratings)
-              </label>
-              <input
-                type="url"
-                value={googleBusinessUrl}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, googleBusinessUrl: e.target.value }))
-                }
-                placeholder="https://g.page/r/..."
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                WhatsApp Preview Link (placed first in WA bill &amp; credit statements)
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="settings-spoo-api-key"
+                  className="block text-xs font-bold text-[#2D0A0A]"
+                >
+                  spoo.me API Key
+                </label>
+                <div className="flex items-center gap-2">
+                  {spooApiKey !== DEFAULT_SPOO_API_KEY && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          spooApiKey: DEFAULT_SPOO_API_KEY,
+                        }))
+                      }
+                      className="text-[11px] font-bold text-[#D4802A] hover:text-[#590505]"
+                    >
+                      Use Default Key
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDraft((d) => ({ ...d, spooApiKey: "" }))}
+                    className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <div className="flex gap-2">
                 <input
-                  type="url"
-                  value={whatsappPreviewUrl}
+                  id="settings-spoo-api-key"
+                  type={showSpooKey ? "text" : "password"}
+                  value={spooApiKey}
                   onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      whatsappPreviewUrl: e.target.value,
-                    }))
+                    setDraft((d) => ({ ...d, spooApiKey: e.target.value }))
                   }
-                  placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html"
+                  placeholder="Enter your spoo.me API key (e.g., spoo_...)"
                   className="min-w-0 flex-1 rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                 />
                 <button
                   type="button"
-                  onClick={handleShortenPreviewNow}
-                  disabled={shorteningPreview}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D4802A]/60 bg-[#FAF2EA] px-3.5 py-2.5 text-xs font-bold text-[#590505] transition-colors hover:bg-[#F2DFCF] disabled:cursor-not-allowed disabled:opacity-60"
+                  onClick={() => setShowSpooKey((prev) => !prev)}
+                  aria-label={showSpooKey ? "Hide API key" : "Show API key"}
+                  className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-3 text-xs font-bold text-[#590505] hover:bg-[#F2DFCF]"
                 >
-                  <Link2
-                    className={`h-3.5 w-3.5 ${
-                      shorteningPreview ? "animate-spin" : ""
-                    }`}
-                  />
-                  <span>
-                    {shorteningPreview ? "Shortening..." : "Shorten via spoo.me"}
-                  </span>
+                  {showSpooKey ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
                 </button>
               </div>
               <p className="mt-1 text-[11px] text-[#6E4B43]">
-                Your <code>.../preview.html</code> Open Graph page link is automatically shortened with <code>spoo.me</code> so WhatsApp renders the Chumuk logo card first, followed by the shortened E-Bill URL.
+                Used with <code>spoo.me/api/v1/shorten</code> for E-Bill, Preview, Instagram, and G Business links. Leaving blank falls back to the built-in default key on save.
               </p>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                Hosted Site Base URL (for E-Bill link)
-              </label>
-              <input
-                type="url"
-                value={siteBaseUrl}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, siteBaseUrl: e.target.value }))
-                }
-                placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              {/* 2. Instagram URL Placeholder */}
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="settings-instagram-url"
+                    className="block text-xs font-bold text-[#2D0A0A]"
+                  >
+                    Instagram URL (for E-Bill Follow link)
+                  </label>
+                  {instagramUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((d) => ({ ...d, instagramUrl: "" }))
+                      }
+                      className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="settings-instagram-url"
+                  type="url"
+                  value={instagramUrl}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, instagramUrl: e.target.value }))
+                  }
+                  placeholder="https://www.instagram.com/yourcafe/"
+                  className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                />
+              </div>
+
+              {/* 3. Google Business URL Placeholder */}
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="settings-google-business-url"
+                    className="block text-xs font-bold text-[#2D0A0A]"
+                  >
+                    G Business URL (for E-Bill Ratings link)
+                  </label>
+                  {googleBusinessUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((d) => ({ ...d, googleBusinessUrl: "" }))
+                      }
+                      className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="settings-google-business-url"
+                  type="url"
+                  value={googleBusinessUrl}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, googleBusinessUrl: e.target.value }))
+                  }
+                  placeholder="https://g.page/r/your-review-link"
+                  className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                />
+              </div>
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                spoo.me API Key (Auto-shortens E-Bill, Preview, Instagram &amp; Google Links)
-              </label>
-              <input
-                type="password"
-                value={spooApiKey}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, spooApiKey: e.target.value }))
-                }
-                placeholder="spoo_..."
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
-              />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                  WhatsApp Preview Link (placed first in WA bill &amp; credit statements)
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="url"
+                    value={whatsappPreviewUrl}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        whatsappPreviewUrl: e.target.value,
+                      }))
+                    }
+                    placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html"
+                    className="min-w-0 flex-1 rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleShortenPreviewNow}
+                    disabled={shorteningPreview}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D4802A]/60 bg-[#FAF2EA] px-3.5 py-2.5 text-xs font-bold text-[#590505] transition-colors hover:bg-[#F2DFCF] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Link2
+                      className={`h-3.5 w-3.5 ${
+                        shorteningPreview ? "animate-spin" : ""
+                      }`}
+                    />
+                    <span>
+                      {shorteningPreview ? "Shortening..." : "Shorten via spoo.me"}
+                    </span>
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] text-[#6E4B43]">
+                  Your <code>.../preview.html</code> Open Graph page link is automatically shortened with <code>spoo.me</code> so WhatsApp renders the Chumuk logo card first, followed by the shortened E-Bill URL.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                  Hosted Site Base URL (for E-Bill link)
+                </label>
+                <input
+                  type="url"
+                  value={siteBaseUrl}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, siteBaseUrl: e.target.value }))
+                  }
+                  placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
+                  className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <p className="text-[11px] text-[#6E4B43]">
+                Links shorten live via <code>spoo.me</code> when saved.
+              </p>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2 text-xs font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202]"
+              >
+                <Save className="h-3.5 w-3.5 text-[#D4802A]" />
+                <span>Save API &amp; Links</span>
+              </button>
             </div>
           </div>
         </section>
