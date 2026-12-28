@@ -1,0 +1,96 @@
+"use client";
+
+export const DEFAULT_SPOO_API_KEY =
+  "spoo_lm3jOuc7qusI0CPA5_tz3m5Ed1Fu3pTj-hBR1kEX_y0";
+
+const SPOO_ENDPOINT = "https://spoo.me/api/v1/shorten";
+const CACHE_STORAGE_KEY = "chumuk_spoo_short_urls_v1";
+
+// Cache is populated dynamically from https://spoo.me/api/v1/shorten responses
+const SEEDED_SHORT_URLS: Record<string, string> = {};
+
+const inMemoryCache: Record<string, string> = { ...SEEDED_SHORT_URLS };
+const inFlightRequests = new Map<string, Promise<string>>();
+
+function readPersistentCache(): Record<string, string> {
+  if (typeof window === "undefined") return inMemoryCache;
+  try {
+    const raw = window.localStorage.getItem(CACHE_STORAGE_KEY);
+    if (!raw) return inMemoryCache;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    return { ...SEEDED_SHORT_URLS, ...parsed, ...inMemoryCache };
+  } catch {
+    return inMemoryCache;
+  }
+}
+
+function saveToPersistentCache(longUrl: string, shortUrl: string) {
+  inMemoryCache[longUrl] = shortUrl;
+  if (typeof window === "undefined") return;
+  try {
+    const merged = { ...readPersistentCache(), [longUrl]: shortUrl };
+    window.localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(merged));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function isAlreadySpooShortUrl(url: string): boolean {
+  return /^https?:\/\/(www\.)?spoo\.me\//i.test(url.trim());
+}
+
+export function getCachedShortUrl(longUrl?: string): string {
+  const clean = String(longUrl || "").trim();
+  if (!clean) return "";
+  if (isAlreadySpooShortUrl(clean)) return clean;
+  const cache = readPersistentCache();
+  return cache[clean] || clean;
+}
+
+export async function shortenWithSpooMe(
+  longUrl?: string,
+  apiKey?: string
+): Promise<string> {
+  const clean = String(longUrl || "").trim();
+  if (!clean) return "";
+  if (isAlreadySpooShortUrl(clean)) return clean;
+
+  const cache = readPersistentCache();
+  if (cache[clean] && isAlreadySpooShortUrl(cache[clean])) {
+    inMemoryCache[clean] = cache[clean];
+    return cache[clean];
+  }
+
+  const existingPromise = inFlightRequests.get(clean);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const key = (apiKey || DEFAULT_SPOO_API_KEY).trim();
+  if (!key) return clean;
+
+  const task = fetch(SPOO_ENDPOINT, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ long_url: clean }),
+  })
+    .then(async (res) => {
+      if (!res.ok) return clean;
+      const data = (await res.json()) as { short_url?: string };
+      if (data?.short_url && typeof data.short_url === "string") {
+        saveToPersistentCache(clean, data.short_url);
+        return data.short_url;
+      }
+      return clean;
+    })
+    .catch(() => clean)
+    .finally(() => {
+      inFlightRequests.delete(clean);
+    });
+
+  inFlightRequests.set(clean, task);
+  return task;
+}

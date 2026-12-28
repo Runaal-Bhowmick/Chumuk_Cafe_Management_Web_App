@@ -18,7 +18,9 @@ import {
   calculateOrderTotals,
   formatCurrency,
   formatDisplayDateTime,
+  getPreviewAndEBillUrls,
 } from "@/lib/format";
+import { shortenWithSpooMe } from "@/lib/shortener";
 import { useCafeStore } from "@/lib/store";
 import type { Order } from "@/lib/types";
 import { HoldConfirmButton } from "./HoldConfirmButton";
@@ -38,6 +40,12 @@ export function InvoiceModal({
   const { settings, markOrderAsPaid } = useCafeStore();
   const { showToast } = useToast();
   const [submitting, setSubmitting] = useState(false);
+  const [openingWa, setOpeningWa] = useState(false);
+  const [shortCache, setShortCache] = useState<{
+    key: string;
+    previewUrl: string;
+    eBillUrl: string;
+  }>({ key: "", previewUrl: "", eBillUrl: "" });
 
   // Recalculate using active settings GST if order is still pending
   const effectiveOrder = useMemo(() => {
@@ -50,10 +58,42 @@ export function InvoiceModal({
     };
   }, [order, settings.gstRate]);
 
+  const urlPair = useMemo(() => {
+    if (!effectiveOrder) return null;
+    return getPreviewAndEBillUrls(effectiveOrder, settings);
+  }, [effectiveOrder, settings]);
+
+  const shortKey = urlPair
+    ? `${urlPair.rawPreviewUrl}::${urlPair.rawEBillUrl}::${settings.spooApiKey || ""}`
+    : "";
+
+  useEffect(() => {
+    if (!urlPair || !shortKey) return;
+    let cancelled = false;
+    Promise.all([
+      shortenWithSpooMe(urlPair.rawPreviewUrl, settings.spooApiKey),
+      shortenWithSpooMe(urlPair.rawEBillUrl, settings.spooApiKey),
+    ]).then(([previewUrl, eBillUrl]) => {
+      if (cancelled) return;
+      setShortCache({ key: shortKey, previewUrl, eBillUrl });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.spooApiKey, shortKey, urlPair]);
+
+  const activeShort = shortCache.key === shortKey ? shortCache : null;
+
   const whatsappMessage = useMemo(() => {
     if (!effectiveOrder) return "";
-    return buildWhatsAppInvoiceMessage(effectiveOrder, settings);
-  }, [effectiveOrder, settings]);
+    return buildWhatsAppInvoiceMessage(
+      effectiveOrder,
+      settings,
+      activeShort
+        ? { previewUrl: activeShort.previewUrl, eBillUrl: activeShort.eBillUrl }
+        : undefined
+    );
+  }, [activeShort, effectiveOrder, settings]);
 
   const whatsappUrl = useMemo(() => {
     if (!effectiveOrder) return "";
@@ -63,6 +103,44 @@ export function InvoiceModal({
       settings.defaultCountryCode
     );
   }, [effectiveOrder, whatsappMessage, settings.defaultCountryCode]);
+
+  const handleSendWhatsAppClick = async (
+    e: React.MouseEvent<HTMLAnchorElement>
+  ) => {
+    if (!effectiveOrder || !urlPair) return;
+    if (activeShort) {
+      showToast(`Opening WhatsApp bill for #${effectiveOrder.orderNumber}`, {
+        tone: "info",
+      });
+      return;
+    }
+    e.preventDefault();
+    setOpeningWa(true);
+    try {
+      const [previewUrl, eBillUrl] = await Promise.all([
+        shortenWithSpooMe(urlPair.rawPreviewUrl, settings.spooApiKey),
+        shortenWithSpooMe(urlPair.rawEBillUrl, settings.spooApiKey),
+      ]);
+      setShortCache({ key: shortKey, previewUrl, eBillUrl });
+      const msg = buildWhatsAppInvoiceMessage(effectiveOrder, settings, {
+        previewUrl,
+        eBillUrl,
+      });
+      const url = buildWhatsAppLink(
+        effectiveOrder.whatsappNumber,
+        msg,
+        settings.defaultCountryCode
+      );
+      if (url) {
+        showToast(`Opening WhatsApp bill for #${effectiveOrder.orderNumber}`, {
+          tone: "info",
+        });
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+    } finally {
+      setOpeningWa(false);
+    }
+  };
 
   const isOpen = Boolean(effectiveOrder);
 
@@ -298,16 +376,19 @@ export function InvoiceModal({
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={() =>
-                  showToast(
-                    `Opening WhatsApp bill for #${effectiveOrder.orderNumber}`,
-                    { tone: "info" }
-                  )
-                }
+                onClick={(e) => void handleSendWhatsAppClick(e)}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#0B5C45] bg-[#E8F6EF] px-4 py-3 text-sm font-extrabold text-[#590505] transition-colors hover:bg-[#D5EFE2]"
               >
-                <MessageCircle className="h-4 w-4 text-[#0B5C45]" />
-                <span>Send via WhatsApp</span>
+                {openingWa ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#0B5C45]" />
+                ) : (
+                  <MessageCircle className="h-4 w-4 text-[#0B5C45]" />
+                )}
+                <span>
+                  {openingWa
+                    ? "Shortening Bill Link..."
+                    : "Send via WhatsApp"}
+                </span>
                 <ExternalLink className="h-3.5 w-3.5 opacity-70" />
               </a>
             ) : (

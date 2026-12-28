@@ -1,6 +1,6 @@
 /**
  * Chumuk Cafe — 2-Workbook Sync, Month-End Archiver & Sales Ledger (Google Apps Script)
- * Script Version: Sync v8 (Multi-Device Live Sync, Unpaid Credits, E-Bill Lookup & Preview Settings)
+ * Script Version: Sync v9 (spoo.me Shortener Config, Multi-Device Sync, Unpaid Credits & E-Bill Lookup)
  *
  * Workbook 1 (THIS Spreadsheet — Live Operations & Current Month Daily Sales):
  * - SalesLedger: Current month's completed sales (powers Daily/Weekly Analytics & Order History).
@@ -9,20 +9,20 @@
  * - UnpaidCredits: Multi-day pay-later customer credit entries (persists across midnight resets until cleared).
  * - MidnightArchive: Safety archive of any unpaid Pending orders cleared at 12:00 AM.
  * - MenuItems: Shared cafe menu synced across all devices.
- * - AppConfig: Shared cafe settings, continuous Order ID sequence, Workbook 2 ID, social/preview URLs, and reset dates.
+ * - AppConfig: Shared cafe settings, continuous Order ID sequence, Workbook 2 ID, social/preview/shortener config, and reset dates.
  *
  * Workbook 2 (Archive Spreadsheet — Monthly & Yearly History):
  * - Automatically receives finished-month tabs named e.g. "Dec 2026", "Jan 2027".
  * - Powers Monthly and Yearly views in Analytics.
  *
- * Setup & Updating (Sync v8):
+ * Setup & Updating (Sync v9):
  * 1. Create Workbook 1 & Workbook 2 in the same Google account.
  * 2. In Workbook 1 -> Extensions -> Apps Script -> paste this entire script into Code.gs -> Save.
  * 3. First time: Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
- *    When updating to Sync v8: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
+ *    When updating to Sync v9: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
  *    Approve Google's permission prompt so Workbook 1 can write to Workbook 2.
  * 4. In Chumuk Cafe Settings, paste Workbook 1's /exec URL AND Workbook 2's Sheet URL/ID,
- *    then click Test Connection to verify "Sync v8".
+ *    then click Test Connection to verify "Sync v9".
  */
 
 var SHEETS = {
@@ -1089,7 +1089,7 @@ function buildSyncPayload_(businessDate) {
   var nextSeq = getNextOrderSequence_(cfg);
   return {
     ok: true,
-    syncVersion: 8,
+    syncVersion: 9,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
@@ -1118,6 +1118,7 @@ function buildSyncPayload_(businessDate) {
       googleBusinessUrl: cfg.googleBusinessUrl !== undefined ? cfg.googleBusinessUrl : undefined,
       whatsappPreviewUrl: cfg.whatsappPreviewUrl !== undefined ? cfg.whatsappPreviewUrl : undefined,
       siteBaseUrl: cfg.siteBaseUrl !== undefined ? cfg.siteBaseUrl : undefined,
+      spooApiKey: cfg.spooApiKey !== undefined ? cfg.spooApiKey : undefined,
       nextOrderSequence: nextSeq,
       configUpdatedAt: cfg.configUpdatedAt || undefined,
     },
@@ -1135,7 +1136,7 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
-        syncVersion: 8,
+        syncVersion: 9,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
@@ -1147,7 +1148,7 @@ function doPost(e) {
       var creditRes = upsertCreditEntry_(body.credit || {});
       return jsonResponse_({
         ok: true,
-        syncVersion: 8,
+        syncVersion: 9,
         credit: creditRes.credit,
         nextOrderSequence: creditRes.nextOrderSequence,
         deleted: Boolean(creditRes.deleted),
@@ -1195,6 +1196,9 @@ function doPost(e) {
         }
         if (incomingCfg.siteBaseUrl !== undefined) {
           updates.siteBaseUrl = incomingCfg.siteBaseUrl;
+        }
+        if (incomingCfg.spooApiKey !== undefined) {
+          updates.spooApiKey = incomingCfg.spooApiKey;
         }
         if (incomingCfg.nextOrderSequence !== undefined) {
           var currentNext = getNextOrderSequence_(cfg);
@@ -1269,7 +1273,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 8,
+        syncVersion: 9,
       });
     }
 

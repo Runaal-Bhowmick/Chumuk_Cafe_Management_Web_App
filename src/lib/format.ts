@@ -1,3 +1,4 @@
+import { getCachedShortUrl } from "./shortener";
 import type { AppSettings, CreditEntry, Order, OrderItem } from "./types";
 
 export function roundMoney(value: number): number {
@@ -97,22 +98,47 @@ export function isSameLocalDay(
   );
 }
 
-export function buildWhatsAppInvoiceMessage(
-  order: Order,
-  settings: AppSettings
+export function getWhatsAppPreviewRawUrl(
+  settings: Pick<AppSettings, "siteBaseUrl" | "whatsappPreviewUrl">
 ): string {
-  const sym = settings.currencySymbol || "₹";
   const cleanBaseUrl = (
     settings.siteBaseUrl?.trim() ||
     "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
   ).replace(/\/+$/, "");
-  const previewUrl =
-    settings.whatsappPreviewUrl?.trim() || `${cleanBaseUrl}/preview.html`;
+  return settings.whatsappPreviewUrl?.trim() || `${cleanBaseUrl}/preview.html`;
+}
+
+export function getPreviewAndEBillUrls(
+  order: Pick<Order, "id" | "orderNumber">,
+  settings: Pick<
+    AppSettings,
+    "siteBaseUrl" | "whatsappPreviewUrl" | "googleScriptUrl"
+  >
+): { rawPreviewUrl: string; rawEBillUrl: string } {
+  const cleanBaseUrl = (
+    settings.siteBaseUrl?.trim() ||
+    "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
+  ).replace(/\/+$/, "");
+  const rawPreviewUrl = getWhatsAppPreviewRawUrl(settings);
   const billId = encodeURIComponent(order.orderNumber || order.id);
   const sheetSuffix = settings.googleScriptUrl?.trim()
     ? `?sheet=${encodeURIComponent(settings.googleScriptUrl.trim())}`
     : "";
-  const eBillUrl = `${cleanBaseUrl}/invoice/${billId}/${sheetSuffix}`;
+  const rawEBillUrl = `${cleanBaseUrl}/invoice/${billId}/${sheetSuffix}`;
+  return { rawPreviewUrl, rawEBillUrl };
+}
+
+export function buildWhatsAppInvoiceMessage(
+  order: Order,
+  settings: AppSettings,
+  shortLinks?: { previewUrl?: string; eBillUrl?: string }
+): string {
+  const sym = settings.currencySymbol || "₹";
+  const { rawPreviewUrl, rawEBillUrl } = getPreviewAndEBillUrls(order, settings);
+  const previewUrl =
+    shortLinks?.previewUrl || getCachedShortUrl(rawPreviewUrl) || rawPreviewUrl;
+  const eBillUrl =
+    shortLinks?.eBillUrl || getCachedShortUrl(rawEBillUrl) || rawEBillUrl;
 
   const lines: string[] = [
     previewUrl,
@@ -151,7 +177,8 @@ export function buildWhatsAppCreditMessage(
   customerName: string,
   whatsappNumber: string,
   entries: CreditEntry[],
-  settings: AppSettings
+  settings: AppSettings,
+  shortPreviewUrl?: string
 ): string {
   const sym = settings.currencySymbol || "₹";
   const sorted = [...entries].sort((a, b) =>
@@ -160,8 +187,13 @@ export function buildWhatsAppCreditMessage(
   const totalBalance = roundMoney(
     sorted.reduce((sum, entry) => sum + entry.total, 0)
   );
+  const rawPreviewUrl = getWhatsAppPreviewRawUrl(settings);
+  const previewUrl =
+    shortPreviewUrl || getCachedShortUrl(rawPreviewUrl) || rawPreviewUrl;
 
   const lines: string[] = [
+    previewUrl,
+    ``,
     `*${settings.cafeName || "Chumuk Cafe"}*`,
     `Unpaid Credit / Account Statement`,
     `----------------------------`,

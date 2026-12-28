@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html",
   siteBaseUrl:
     "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App",
+  spooApiKey: "spoo_lm3jOuc7qusI0CPA5_tz3m5Ed1Fu3pTj-hBR1kEX_y0",
   authUsername: DEFAULT_AUTH_USERNAME,
   authPassword: DEFAULT_AUTH_PASSWORD,
 };
@@ -1185,6 +1186,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 remote.config.siteBaseUrl !== undefined
                   ? remote.config.siteBaseUrl
                   : nextSettings.siteBaseUrl,
+              spooApiKey:
+                remote.config.spooApiKey !== undefined
+                  ? remote.config.spooApiKey
+                  : nextSettings.spooApiKey,
               configUpdatedAt: remoteTs || nextSettings.configUpdatedAt,
             };
           }

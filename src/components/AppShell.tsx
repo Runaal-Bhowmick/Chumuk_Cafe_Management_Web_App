@@ -152,7 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {!hydrated ? (
         <div className="min-h-screen bg-[#FBEADB]" aria-busy="true" />
-      ) : !isAuthenticated && isPublicInvoiceRoute ? (
+      ) : isPublicInvoiceRoute ? (
         <div className="min-h-screen flex flex-col bg-[#FBEADB] text-[#2D0A0A]">
           <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pt-5 pb-10 sm:px-6 sm:pt-7">
             {children}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
@@ -27,9 +27,15 @@ import {
   buildWhatsAppCreditMessage,
   buildWhatsAppLink,
   formatCurrency,
+  getWhatsAppPreviewRawUrl,
   normalizeWhatsAppNumber,
   roundMoney,
 } from "@/lib/format";
+import {
+  getCachedShortUrl,
+  isAlreadySpooShortUrl,
+  shortenWithSpooMe,
+} from "@/lib/shortener";
 import { useCafeStore } from "@/lib/store";
 import type { CreditEntry, PaymentMethod } from "@/lib/types";
 
@@ -80,6 +86,31 @@ export default function UnpaidCreditsPage() {
     useState<CustomerCreditGroup | null>(null);
   const [logToSales, setLogToSales] = useState(true);
   const [settleMethod, setSettleMethod] = useState<PaymentMethod>("UPI");
+
+  const rawPreviewUrl = useMemo(
+    () => getWhatsAppPreviewRawUrl(settings),
+    [settings]
+  );
+  const cachedPreviewUrl = getCachedShortUrl(rawPreviewUrl);
+  const [shortPreviewByRaw, setShortPreviewByRaw] = useState<
+    Record<string, string>
+  >({});
+
+  useEffect(() => {
+    if (!hydrated || isAlreadySpooShortUrl(cachedPreviewUrl)) return;
+    let cancelled = false;
+    void shortenWithSpooMe(rawPreviewUrl, settings.spooApiKey).then((short) => {
+      if (!cancelled && short && short !== rawPreviewUrl) {
+        setShortPreviewByRaw((prev) => ({ ...prev, [rawPreviewUrl]: short }));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, rawPreviewUrl, cachedPreviewUrl, settings.spooApiKey]);
+
+  const activeShortPreview =
+    shortPreviewByRaw[rawPreviewUrl] || cachedPreviewUrl || "";
   const [isClearing, setIsClearing] = useState(false);
 
   const isStoreClosed = hydrated && !businessOpen;
@@ -268,11 +299,11 @@ export default function UnpaidCreditsPage() {
       {/* Outdated Apps Script banner */}
       {settings.googleScriptUrl &&
         liveSyncStatus.state === "synced" &&
-        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 8) && (
+        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 9) && (
           <div className="animate-scene-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4802A]/50 bg-[#FFF5E8] p-3.5 text-xs text-[#590505]">
             <div>
               <p className="font-extrabold">
-                Redeploy Code.gs (Sync v8) to sync Unpaid Credits across devices
+                Redeploy Code.gs (Sync v9) to sync Unpaid Credits &amp; settings across devices
               </p>
               <p className="mt-0.5 text-[#6E4B43]">
                 Open Settings → Copy Code.gs Script, paste into Apps Script, then click Deploy → Manage deployments → Edit → New version → Deploy.
@@ -354,7 +385,8 @@ export default function UnpaidCreditsPage() {
               group.customerName,
               group.whatsappNumber,
               group.entries,
-              settings
+              settings,
+              activeShortPreview
             );
             const waUrl = buildWhatsAppLink(
               group.whatsappNumber,

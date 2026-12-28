@@ -1,30 +1,25 @@
 "use client";
 
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   AlertCircle,
-  ArrowLeft,
   CheckCircle2,
   ExternalLink,
   Loader2,
   MapPin,
-  MessageCircle,
   Printer,
-  RefreshCw,
   Star,
 } from "lucide-react";
 import { withBasePath } from "@/lib/basePath";
 import {
-  buildWhatsAppInvoiceMessage,
-  buildWhatsAppLink,
   calculateOrderTotals,
   formatCurrency,
   formatDisplayDateTime,
   roundMoney,
 } from "@/lib/format";
 import { fetchOrderInvoiceById } from "@/lib/sheets";
+import { getCachedShortUrl, shortenWithSpooMe } from "@/lib/shortener";
 import { useCafeStore } from "@/lib/store";
 import type { AppSettings, Order } from "@/lib/types";
 import { ChumukLoopBanner } from "./ChumukLoopBanner";
@@ -72,6 +67,12 @@ interface RemoteFetchState {
   error: string;
 }
 
+interface ShortenedSocialState {
+  key: string;
+  instagramUrl: string;
+  googleBusinessUrl: string;
+}
+
 export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) {
   const params = useParams<{ id?: string | string[] }>();
   const urlSearch = useSyncExternalStore(
@@ -81,7 +82,6 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
   );
   const {
     hydrated,
-    isAuthenticated,
     orders,
     archivedOrders,
     unpaidCredits,
@@ -129,7 +129,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
       return {
         ...credit,
         paymentMethod: "UPI",
-        status: "pending",
+        status: "completed",
         notes: credit.notes
           ? `Unpaid Credit • ${credit.notes}`
           : "Unpaid Credit (Pay Later)",
@@ -139,10 +139,9 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
     return null;
   }, [archivedOrders, hydrated, orders, targetId, unpaidCredits]);
 
-  const [reloadNonce, setReloadNonce] = useState(0);
   const requestKey =
     hydrated && targetId && effectiveScriptUrl
-      ? `${effectiveScriptUrl}::${targetId}::${reloadNonce}`
+      ? `${effectiveScriptUrl}::${targetId}`
       : "";
 
   const [remoteState, setRemoteState] = useState<RemoteFetchState>({
@@ -227,23 +226,57 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
     };
   }, [billOrder]);
 
-  const instagramHref =
+  const rawInstagramHref =
     resolvedSettings.instagramUrl?.trim() || "https://www.instagram.com/";
-  const googleBusinessHref =
+  const rawGoogleBusinessHref =
     resolvedSettings.googleBusinessUrl?.trim() ||
     `https://www.google.com/search?q=${encodeURIComponent(
       resolvedSettings.cafeName || "Chumuk Cafe"
     )}`;
 
-  const whatsappUrl = useMemo(() => {
-    if (!billOrder || !billOrder.whatsappNumber) return "";
-    const msg = buildWhatsAppInvoiceMessage(billOrder, resolvedSettings);
-    return buildWhatsAppLink(
-      billOrder.whatsappNumber,
-      msg,
-      resolvedSettings.defaultCountryCode
-    );
-  }, [billOrder, resolvedSettings]);
+  const socialKey = hydrated
+    ? `${rawInstagramHref}::${rawGoogleBusinessHref}::${
+        resolvedSettings.spooApiKey || ""
+      }`
+    : "";
+
+  const [shortSocialState, setShortSocialState] =
+    useState<ShortenedSocialState>({
+      key: "",
+      instagramUrl: "",
+      googleBusinessUrl: "",
+    });
+
+  useEffect(() => {
+    if (!socialKey) return;
+    let cancelled = false;
+    Promise.all([
+      shortenWithSpooMe(rawInstagramHref, resolvedSettings.spooApiKey),
+      shortenWithSpooMe(rawGoogleBusinessHref, resolvedSettings.spooApiKey),
+    ]).then(([shortIg, shortGoogle]) => {
+      if (cancelled) return;
+      setShortSocialState({
+        key: socialKey,
+        instagramUrl: shortIg,
+        googleBusinessUrl: shortGoogle,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    rawGoogleBusinessHref,
+    rawInstagramHref,
+    resolvedSettings.spooApiKey,
+    socialKey,
+  ]);
+
+  const activeSocial =
+    shortSocialState.key === socialKey ? shortSocialState : null;
+  const instagramHref =
+    activeSocial?.instagramUrl || getCachedShortUrl(rawInstagramHref);
+  const googleBusinessHref =
+    activeSocial?.googleBusinessUrl || getCachedShortUrl(rawGoogleBusinessHref);
 
   const activeLogoSrc = withBasePath(
     resolvedSettings.logoImageUrl.trim() || "/logo.jpg"
@@ -261,56 +294,6 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
         logoImageUrl={resolvedSettings.logoImageUrl}
       />
 
-      {/* Screen-Only Navigation & Print Controls */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={isAuthenticated ? "/orders" : "/"}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2 text-xs font-bold text-[#590505] shadow-soft hover:bg-[#F8ECE2]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>{isAuthenticated ? "Orders & Billing" : "Home"}</span>
-          </Link>
-          {effectiveScriptUrl && targetId && (
-            <button
-              type="button"
-              disabled={loadingRemote}
-              onClick={() => setReloadNonce((n) => n + 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 text-xs font-bold text-[#590505] shadow-soft hover:bg-[#F8ECE2] disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${loadingRemote ? "animate-spin" : ""}`}
-              />
-              <span>Refresh from Sheet</span>
-            </button>
-          )}
-        </div>
-
-        {billOrder && (
-          <div className="flex flex-wrap items-center gap-2">
-            {whatsappUrl && (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#0B5C45]/40 bg-[#E8F6EF] px-3.5 py-2 text-xs font-extrabold text-[#0B5C45] hover:bg-[#D5EFE2]"
-              >
-                <MessageCircle className="h-3.5 w-3.5" />
-                <span>WhatsApp Bill</span>
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202]"
-            >
-              <Printer className="h-4 w-4 text-[#D4802A]" />
-              <span>Print / Save PDF</span>
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* Loading State */}
       {isLoading && (
         <div className="animate-scene-enter rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-8 text-center shadow-soft space-y-3">
@@ -326,7 +309,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
 
       {/* Invalid / Not Found Order State */}
       {isInvalidOrMissing && (
-        <div className="animate-scene-enter rounded-3xl border border-[#EF4444]/35 bg-[#FFF9F2] p-6 sm:p-8 text-center shadow-soft space-y-4">
+        <div className="animate-scene-enter rounded-3xl border border-[#EF4444]/35 bg-[#FFF9F2] p-6 sm:p-8 text-center shadow-soft space-y-3">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FEE2E2] text-[#B91C1C]">
             <AlertCircle className="h-6 w-6" />
           </span>
@@ -344,24 +327,6 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
                 {activeRemote.error}
               </p>
             )}
-          </div>
-          <div className="flex flex-wrap justify-center gap-2.5 pt-1">
-            {effectiveScriptUrl && targetId && (
-              <button
-                type="button"
-                onClick={() => setReloadNonce((n) => n + 1)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-4 py-2 text-xs font-bold text-[#590505] hover:bg-[#F2DFCF]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Try Again</span>
-              </button>
-            )}
-            <Link
-              href={isAuthenticated ? "/history" : "/"}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2 text-xs font-extrabold text-[#FBE5C8] hover:bg-[#3B0202]"
-            >
-              <span>{isAuthenticated ? "View Order History" : "Go Home"}</span>
-            </Link>
           </div>
         </div>
       )}
@@ -403,7 +368,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
             </div>
           </div>
 
-          {/* Customer, Payment & Status Metadata */}
+          {/* Customer, Payment & Status Metadata (Always shows Cleared) */}
           <div className="grid gap-3 rounded-2xl border border-[#E5D1C1] bg-[#FBEADB]/65 p-4 text-xs sm:grid-cols-3">
             <div>
               <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
@@ -429,17 +394,9 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
                 <span className="rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
                   {billOrder.paymentMethod}
                 </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
-                    billOrder.status === "completed"
-                      ? "bg-[#E8F6EF] text-[#0B5C45]"
-                      : "bg-[#FEF3C7] text-[#92400E]"
-                  }`}
-                >
-                  {billOrder.status === "completed" && (
-                    <CheckCircle2 className="h-3 w-3" />
-                  )}
-                  {billOrder.status === "completed" ? "Paid" : "Pending / Due"}
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F6EF] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#0B5C45]">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Cleared
                 </span>
               </div>
             </div>
@@ -563,7 +520,19 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
             </div>
           </div>
 
-          {/* Instagram & Google Business Rating / Follow Request */}
+          {/* Save Bill / Print PDF placed at bottom of bill right before Instagram */}
+          <div className="no-print">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#590505] px-5 py-3.5 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202]"
+            >
+              <Printer className="h-4 w-4 text-[#D4802A]" />
+              <span>Save Bill / Print PDF</span>
+            </button>
+          </div>
+
+          {/* Instagram & Google Business Rating / Follow Request (Shortened URLs) */}
           <div className="rounded-2xl border border-[#D4802A]/40 bg-[#FFF5E8] p-4 space-y-3">
             <div className="text-center">
               <p className="text-sm font-extrabold text-[#590505]">

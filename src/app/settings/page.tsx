@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { BusinessToggleButton } from "@/components/BusinessStatusControls";
+import { DEFAULT_SPOO_API_KEY, shortenWithSpooMe } from "@/lib/shortener";
 import { withBasePath } from "@/lib/basePath";
 import { formatOrderNumber } from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
@@ -41,6 +42,7 @@ interface SettingsDraft {
   googleBusinessUrl?: string;
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
+  spooApiKey?: string;
   authUsername?: string;
   authPassword?: string;
 }
@@ -88,12 +90,15 @@ export default function SettingsPage() {
   const whatsappPreviewUrl =
     draft.whatsappPreviewUrl ?? (settings.whatsappPreviewUrl || "");
   const siteBaseUrl = draft.siteBaseUrl ?? (settings.siteBaseUrl || "");
+  const spooApiKey =
+    draft.spooApiKey ?? (settings.spooApiKey ?? DEFAULT_SPOO_API_KEY);
   const authUsername =
     draft.authUsername ?? (settings.authUsername || DEFAULT_AUTH_USERNAME);
   const authPassword =
     draft.authPassword ?? (settings.authPassword || DEFAULT_AUTH_PASSWORD);
 
   const [savedBanner, setSavedBanner] = useState(false);
+  const [shorteningPreview, setShorteningPreview] = useState(false);
   const [testingSheet, setTestingSheet] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<{
     ok: boolean;
@@ -103,10 +108,23 @@ export default function SettingsPage() {
   const [copiedSyncLink, setCopiedSyncLink] = useState(false);
   const [backupMessage, setBackupMessage] = useState("");
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsedGst = Math.max(0, Number(gstRate) || 0);
     const parsedSeq = Math.max(1, Math.floor(Number(nextOrderSequence) || 1));
+    const trimmedKey = spooApiKey.trim() || DEFAULT_SPOO_API_KEY;
+
+    const [shortIg, shortGoogle, shortPreview] = await Promise.all([
+      instagramUrl.trim()
+        ? shortenWithSpooMe(instagramUrl.trim(), trimmedKey)
+        : Promise.resolve(""),
+      googleBusinessUrl.trim()
+        ? shortenWithSpooMe(googleBusinessUrl.trim(), trimmedKey)
+        : Promise.resolve(""),
+      whatsappPreviewUrl.trim()
+        ? shortenWithSpooMe(whatsappPreviewUrl.trim(), trimmedKey)
+        : Promise.resolve(""),
+    ]);
 
     updateSettings({
       cafeName: cafeName.trim() || "Chumuk Cafe",
@@ -119,17 +137,41 @@ export default function SettingsPage() {
       googleScriptUrl: googleScriptUrl.trim(),
       archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
       nextOrderSequence: parsedSeq,
-      instagramUrl: instagramUrl.trim(),
-      googleBusinessUrl: googleBusinessUrl.trim(),
-      whatsappPreviewUrl: whatsappPreviewUrl.trim(),
+      instagramUrl: shortIg,
+      googleBusinessUrl: shortGoogle,
+      whatsappPreviewUrl: shortPreview,
       siteBaseUrl: siteBaseUrl.trim(),
+      spooApiKey: trimmedKey,
       authUsername: authUsername.trim() || DEFAULT_AUTH_USERNAME,
       authPassword: authPassword || DEFAULT_AUTH_PASSWORD,
     });
     setDraft({});
     setSavedBanner(true);
-    showToast("Settings saved cleanly");
+    showToast("Settings saved & links shortened cleanly");
     setTimeout(() => setSavedBanner(false), 3000);
+  };
+
+  const handleShortenPreviewNow = async () => {
+    const trimmedKey = spooApiKey.trim() || DEFAULT_SPOO_API_KEY;
+    const cleanBase = (
+      siteBaseUrl.trim() ||
+      "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
+    ).replace(/\/+$/, "");
+    const targetUrl = whatsappPreviewUrl.trim() || `${cleanBase}/preview.html`;
+    setShorteningPreview(true);
+    try {
+      const short = await shortenWithSpooMe(targetUrl, trimmedKey);
+      setDraft((d) => ({ ...d, whatsappPreviewUrl: short }));
+      if (short !== targetUrl) {
+        showToast(`Preview link shortened: ${short}`);
+      } else {
+        showToast("Could not shorten right now — check URL & API key", {
+          tone: "error",
+        });
+      }
+    } finally {
+      setShorteningPreview(false);
+    }
   };
 
   const handleTestSheet = async () => {
@@ -394,22 +436,39 @@ export default function SettingsPage() {
 
             <div>
               <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                Shortened WhatsApp Preview Link (placed first in WA bill)
+                WhatsApp Preview Link (placed first in WA bill &amp; credit statements)
               </label>
-              <input
-                type="url"
-                value={whatsappPreviewUrl}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    whatsappPreviewUrl: e.target.value,
-                  }))
-                }
-                placeholder="https://tinyurl.com/... (short link to preview.html)"
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
-              />
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="url"
+                  value={whatsappPreviewUrl}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      whatsappPreviewUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleShortenPreviewNow}
+                  disabled={shorteningPreview}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-[#D4802A]/60 bg-[#FAF2EA] px-3.5 py-2.5 text-xs font-bold text-[#590505] transition-colors hover:bg-[#F2DFCF] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Link2
+                    className={`h-3.5 w-3.5 ${
+                      shorteningPreview ? "animate-spin" : ""
+                    }`}
+                  />
+                  <span>
+                    {shorteningPreview ? "Shortening..." : "Shorten via spoo.me"}
+                  </span>
+                </button>
+              </div>
               <p className="mt-1 text-[11px] text-[#6E4B43]">
-                Shorten your <code>.../preview.html</code> URL and paste it here so WhatsApp displays your Chumuk logo card cleanly first before the E-Bill URL.
+                Your <code>.../preview.html</code> Open Graph page link is automatically shortened with <code>spoo.me</code> so WhatsApp renders the Chumuk logo card first, followed by the shortened E-Bill URL.
               </p>
             </div>
 
@@ -424,6 +483,21 @@ export default function SettingsPage() {
                   setDraft((d) => ({ ...d, siteBaseUrl: e.target.value }))
                 }
                 placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                spoo.me API Key (Auto-shortens E-Bill, Preview, Instagram &amp; Google Links)
+              </label>
+              <input
+                type="password"
+                value={spooApiKey}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, spooApiKey: e.target.value }))
+                }
+                placeholder="spoo_..."
                 className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
               />
             </div>
@@ -669,9 +743,9 @@ export default function SettingsPage() {
 
           {settings.googleScriptUrl &&
             liveSyncStatus.state === "synced" &&
-            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 8) && (
+            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 9) && (
               <p className="rounded-xl border border-[#D4802A]/50 bg-[#FFF5E8] px-3.5 py-2 text-xs font-bold text-[#590505]">
-                Your connected Apps Script deployment is older than Sync v8. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
+                Your connected Apps Script deployment is older than Sync v9. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
               </p>
             )}
 

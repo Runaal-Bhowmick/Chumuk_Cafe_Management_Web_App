@@ -74,6 +74,7 @@ export interface AppSettings {
   googleBusinessUrl?: string;
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
+  spooApiKey?: string;
   authUsername?: string;
   authPassword?: string;
 }

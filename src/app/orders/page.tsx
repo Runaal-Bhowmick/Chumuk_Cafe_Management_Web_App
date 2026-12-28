@@ -187,11 +187,11 @@ export default function OrdersAndBillingPage() {
       {/* Outdated Apps Script deployment notice */}
       {settings.googleScriptUrl &&
         liveSyncStatus.state === "synced" &&
-        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 8) && (
+        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 9) && (
           <div className="animate-scene-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4802A]/50 bg-[#FFF5E8] p-3.5 text-xs text-[#590505]">
             <div>
               <p className="font-extrabold">
-                Google Apps Script update available (Sync v8 — E-Bill Lookup, Unpaid Credits &amp; Preview Links)
+                Google Apps Script update available (Sync v9 — spoo.me Shortener Config &amp; E-Bill Lookup)
               </p>
               <p className="mt-0.5 text-[#6E4B43]">
                 Open Settings → Copy Code.gs Script, paste it into Apps Script, then choose Deploy → Manage deployments → Edit → New version → Deploy.
