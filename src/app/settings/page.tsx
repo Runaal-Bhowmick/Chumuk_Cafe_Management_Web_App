@@ -264,6 +264,15 @@ export default function SettingsPage() {
     ]);
 
     const orderSeqChanged = parsedSeq !== settings.nextOrderSequence;
+    if (orderSeqChanged) {
+      const seqRes = await setOrderSequenceNow(parsedSeq);
+      if (!seqRes.ok) {
+        showToast(seqRes.error || "Failed to update Order Number across devices", {
+          tone: "error",
+        });
+        return;
+      }
+    }
 
     updateSettings({
       cafeName: cafeName.trim() || "Chumuk Cafe",
@@ -275,7 +284,6 @@ export default function SettingsPage() {
       defaultCountryCode: defaultCountryCode.replace(/\D/g, "") || "91",
       googleScriptUrl: googleScriptUrl.trim(),
       archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
-      ...(orderSeqChanged ? { nextOrderSequence: parsedSeq } : {}),
       instagramUrl: shortIg,
       googleBusinessUrl: shortGoogle,
       whatsappPreviewUrl: shortPreview,

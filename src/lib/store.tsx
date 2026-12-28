@@ -1926,7 +1926,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         }
         mergedFavourites = resequenceFavourites(mergedFavourites).favourites;
 
-        // Merge shared config
+        // Merge shared config (preserve pre-merge orderSequenceUpdatedAt so manual Order ID changes compare accurately)
+        const preMergeLocalSeqTs = working.settings.orderSequenceUpdatedAt || "";
         let nextSettings = { ...working.settings };
         if (remote.config) {
           const remoteTs = remote.config.configUpdatedAt || "";
@@ -2014,9 +2015,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
               lastResetWorkbookAt:
                 remote.config.lastResetWorkbookAt ||
                 nextSettings.lastResetWorkbookAt,
-              orderSequenceUpdatedAt:
-                remote.config.orderSequenceUpdatedAt ||
-                nextSettings.orderSequenceUpdatedAt,
             };
           }
         }
@@ -2088,7 +2086,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         const finalArchived = finalMenuReseq.archivedOrders;
 
         const remoteSeqTs = remote.config?.orderSequenceUpdatedAt || "";
-        const localSeqTs = nextSettings.orderSequenceUpdatedAt || "";
+        const localSeqTs = preMergeLocalSeqTs;
         const adoptRemoteManualSeq = Boolean(
           remoteSeqTs && (!localSeqTs || remoteSeqTs > localSeqTs)
         );
@@ -2104,6 +2102,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           ...finalCredits,
           ...finalArchived,
         ].reduce((max, o) => {
+          if (adoptRemoteManualSeq && o.sheetSyncStatus === "synced") {
+            return max;
+          }
           if (
             activeSeqCutoff &&
             (!o.createdAt || o.createdAt <= activeSeqCutoff)
@@ -2123,6 +2124,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           );
         } else if (adoptRemoteManualSeq) {
           nextSettings.orderSequenceUpdatedAt = remoteSeqTs;
+          if (!nextSettings.configUpdatedAt || remoteSeqTs > nextSettings.configUpdatedAt) {
+            nextSettings.configUpdatedAt = remoteSeqTs;
+          }
           nextSettings.nextOrderSequence = Math.max(
             remote.nextOrderSequence ||
               Number(remote.config?.nextOrderSequence) ||
@@ -3563,6 +3567,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       "spooApiKeyBackup1" in patch ||
       "spooApiKeyBackup2" in patch;
     const includesOrderSequence = "nextOrderSequence" in patch;
+    if (includesOrderSequence) {
+      syncEpochRef.current += 1;
+    }
     let updatedSettings!: AppSettings;
     updateStoreState((curr) => {
       const merged = {
@@ -3609,7 +3616,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      let authoritativeSeqTs = nowIso;
       if (scriptUrl) {
+        syncEpochRef.current += 1;
         const res = await syncOrderSequenceToSheet(scriptUrl, cleanSeq, nowIso);
         if (!res.ok) {
           return {
@@ -3618,6 +3627,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
               res.error || "Failed to update Next Order ID in Google Sheet.",
           };
         }
+        authoritativeSeqTs = res.orderSequenceUpdatedAt || nowIso;
       }
 
       syncEpochRef.current += 1;
@@ -3626,8 +3636,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         settings: {
           ...curr.settings,
           nextOrderSequence: cleanSeq,
-          orderSequenceUpdatedAt: nowIso,
-          configUpdatedAt: nowIso,
+          orderSequenceUpdatedAt: authoritativeSeqTs,
+          configUpdatedAt: authoritativeSeqTs,
         },
       }));
 

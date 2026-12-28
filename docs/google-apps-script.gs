@@ -2081,7 +2081,9 @@ function doPost(e) {
 
     if (action === "set_order_sequence") {
       var reqNextSeq = Math.max(1, Math.floor(Number(body.nextOrderSequence) || 1));
-      var seqTs = String(body.orderSequenceUpdatedAt || new Date().toISOString());
+      var serverNowIso = new Date().toISOString();
+      var reqSeqIso = body.orderSequenceUpdatedAt ? normalizeIsoString_(body.orderSequenceUpdatedAt) : "";
+      var seqTs = reqSeqIso && reqSeqIso > serverNowIso ? reqSeqIso : serverNowIso;
       writeConfigMap_({
         nextOrderSequence: String(reqNextSeq),
         orderSequenceUpdatedAt: seqTs,

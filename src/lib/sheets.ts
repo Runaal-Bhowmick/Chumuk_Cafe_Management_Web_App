@@ -159,7 +159,12 @@ export async function syncOrderSequenceToSheet(
   scriptUrl: string,
   nextOrderSequence: number,
   orderSequenceUpdatedAt: string
-): Promise<{ ok: boolean; nextOrderSequence?: number; error?: string }> {
+): Promise<{
+  ok: boolean;
+  nextOrderSequence?: number;
+  orderSequenceUpdatedAt?: string;
+  error?: string;
+}> {
   const res = await postToAppsScript<{
     nextOrderSequence?: number;
     orderSequenceUpdatedAt?: string;
@@ -168,9 +173,17 @@ export async function syncOrderSequenceToSheet(
     nextOrderSequence: Math.max(1, Math.floor(nextOrderSequence || 1)),
     orderSequenceUpdatedAt,
   });
+  if (res.ok && res.data?.nextOrderSequence === undefined) {
+    return {
+      ok: false,
+      error:
+        "Connected Google Apps Script is outdated (missing v14 set_order_sequence). Re-copy Code.gs & deploy a New version in Settings.",
+    };
+  }
   return {
     ok: res.ok,
     nextOrderSequence: res.data?.nextOrderSequence,
+    orderSequenceUpdatedAt: res.data?.orderSequenceUpdatedAt,
     error: res.error,
   };
 }
