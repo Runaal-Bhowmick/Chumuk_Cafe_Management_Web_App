@@ -235,7 +235,7 @@ export default function UnpaidCreditsPage() {
             Unpaid Credits
           </h1>
           <p className="mt-0.5 text-xs text-[#6E4B43]">
-            Multi-day customer credit grouped per customer • Syncs automatically to Google Sheets (kept across 12:00 AM resets)
+            Never resets automatically (kept across 12:00 AM &amp; month-end) • Only removed when manually deleted or cleared
           </p>
         </div>
 

@@ -1450,7 +1450,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // Merge unpaidCredits (persists across midnight resets!)
+        // Merge unpaidCredits (never resets automatically; persists across midnight & month-end until manually deleted/cleared)
+        const hasRemoteCreditsArray = Array.isArray(remote.unpaidCredits);
         const creditMap = new Map<string, CreditEntry>();
         const pendingCreditSet = new Set(creditDebounceRef.current.keys());
         for (const id of inFlightCreditIdsRef.current) {
@@ -1465,7 +1466,16 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         for (const lc of working.unpaidCredits) {
           const rc = creditMap.get(lc.id);
           if (!rc) {
-            if (!lc.deleted || pendingCreditSet.has(lc.id) || !allowRemoteRemoval) {
+            const remotelyRemovedAfterSync =
+              hasRemoteCreditsArray &&
+              (remote.syncVersion || 0) >= 8 &&
+              lc.sheetSyncStatus === "synced" &&
+              !pendingCreditSet.has(lc.id) &&
+              allowRemoteRemoval;
+            if (
+              !remotelyRemovedAfterSync &&
+              (!lc.deleted || pendingCreditSet.has(lc.id) || !allowRemoteRemoval)
+            ) {
               creditMap.set(lc.id, lc);
             }
           } else if (
