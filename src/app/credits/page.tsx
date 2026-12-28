@@ -268,11 +268,11 @@ export default function UnpaidCreditsPage() {
       {/* Outdated Apps Script banner */}
       {settings.googleScriptUrl &&
         liveSyncStatus.state === "synced" &&
-        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 7) && (
+        (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 8) && (
           <div className="animate-scene-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#D4802A]/50 bg-[#FFF5E8] p-3.5 text-xs text-[#590505]">
             <div>
               <p className="font-extrabold">
-                Redeploy Code.gs (Sync v7) to sync Unpaid Credits across devices
+                Redeploy Code.gs (Sync v8) to sync Unpaid Credits across devices
               </p>
               <p className="mt-0.5 text-[#6E4B43]">
                 Open Settings → Copy Code.gs Script, paste into Apps Script, then click Deploy → Manage deployments → Edit → New version → Deploy.

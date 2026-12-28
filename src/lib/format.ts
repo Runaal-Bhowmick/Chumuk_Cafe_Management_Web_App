@@ -102,9 +102,22 @@ export function buildWhatsAppInvoiceMessage(
   settings: AppSettings
 ): string {
   const sym = settings.currencySymbol || "₹";
+  const cleanBaseUrl = (
+    settings.siteBaseUrl?.trim() ||
+    "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
+  ).replace(/\/+$/, "");
+  const previewUrl =
+    settings.whatsappPreviewUrl?.trim() || `${cleanBaseUrl}/preview.html`;
+  const billId = encodeURIComponent(order.orderNumber || order.id);
+  const sheetSuffix = settings.googleScriptUrl?.trim()
+    ? `?sheet=${encodeURIComponent(settings.googleScriptUrl.trim())}`
+    : "";
+  const eBillUrl = `${cleanBaseUrl}/invoice/${billId}/${sheetSuffix}`;
+
   const lines: string[] = [
+    previewUrl,
     `*${settings.cafeName || "Chumuk Cafe"}*`,
-    `Digital Bill / Invoice`,
+    `Digital Bill / E-Bill: ${eBillUrl}`,
     `----------------------------`,
     `Order No: #${order.orderNumber}`,
     `Date: ${formatDisplayDateTime(order.completedAt || order.createdAt)}`,

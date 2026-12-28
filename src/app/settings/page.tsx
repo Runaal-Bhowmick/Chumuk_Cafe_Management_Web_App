@@ -37,6 +37,10 @@ interface SettingsDraft {
   googleScriptUrl?: string;
   archiveSpreadsheetInput?: string;
   nextOrderSequence?: string;
+  instagramUrl?: string;
+  googleBusinessUrl?: string;
+  whatsappPreviewUrl?: string;
+  siteBaseUrl?: string;
   authUsername?: string;
   authPassword?: string;
 }
@@ -77,6 +81,13 @@ export default function SettingsPage() {
     draft.archiveSpreadsheetInput ?? settings.archiveSpreadsheetInput;
   const nextOrderSequence =
     draft.nextOrderSequence ?? String(settings.nextOrderSequence);
+  const instagramUrl =
+    draft.instagramUrl ?? (settings.instagramUrl || "");
+  const googleBusinessUrl =
+    draft.googleBusinessUrl ?? (settings.googleBusinessUrl || "");
+  const whatsappPreviewUrl =
+    draft.whatsappPreviewUrl ?? (settings.whatsappPreviewUrl || "");
+  const siteBaseUrl = draft.siteBaseUrl ?? (settings.siteBaseUrl || "");
   const authUsername =
     draft.authUsername ?? (settings.authUsername || DEFAULT_AUTH_USERNAME);
   const authPassword =
@@ -108,6 +119,10 @@ export default function SettingsPage() {
       googleScriptUrl: googleScriptUrl.trim(),
       archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
       nextOrderSequence: parsedSeq,
+      instagramUrl: instagramUrl.trim(),
+      googleBusinessUrl: googleBusinessUrl.trim(),
+      whatsappPreviewUrl: whatsappPreviewUrl.trim(),
+      siteBaseUrl: siteBaseUrl.trim(),
       authUsername: authUsername.trim() || DEFAULT_AUTH_USERNAME,
       authPassword: authPassword || DEFAULT_AUTH_PASSWORD,
     });
@@ -345,6 +360,74 @@ export default function SettingsPage() {
               Show text next to header logo (leave unchecked for Logo Only)
             </span>
           </label>
+
+          <div className="grid gap-4 pt-1 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Instagram Profile URL (for E-Bill Follow link)
+              </label>
+              <input
+                type="url"
+                value={instagramUrl}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, instagramUrl: e.target.value }))
+                }
+                placeholder="https://www.instagram.com/yourcafe/"
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Google Business Review Link (for E-Bill Ratings)
+              </label>
+              <input
+                type="url"
+                value={googleBusinessUrl}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, googleBusinessUrl: e.target.value }))
+                }
+                placeholder="https://g.page/r/..."
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Shortened WhatsApp Preview Link (placed first in WA bill)
+              </label>
+              <input
+                type="url"
+                value={whatsappPreviewUrl}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    whatsappPreviewUrl: e.target.value,
+                  }))
+                }
+                placeholder="https://tinyurl.com/... (short link to preview.html)"
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-[#6E4B43]">
+                Shorten your <code>.../preview.html</code> URL and paste it here so WhatsApp displays your Chumuk logo card cleanly first before the E-Bill URL.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+                Hosted Site Base URL (for E-Bill link)
+              </label>
+              <input
+                type="url"
+                value={siteBaseUrl}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, siteBaseUrl: e.target.value }))
+                }
+                placeholder="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App"
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+              />
+            </div>
+          </div>
         </section>
 
         {/* Billing, GST & Continuous Order ID */}
@@ -586,9 +669,9 @@ export default function SettingsPage() {
 
           {settings.googleScriptUrl &&
             liveSyncStatus.state === "synced" &&
-            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 7) && (
+            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 8) && (
               <p className="rounded-xl border border-[#D4802A]/50 bg-[#FFF5E8] px-3.5 py-2 text-xs font-bold text-[#590505]">
-                Your connected Apps Script deployment is older than Sync v7. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
+                Your connected Apps Script deployment is older than Sync v8. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy.
               </p>
             )}
 

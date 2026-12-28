@@ -1,4 +1,4 @@
-const CACHE_NAME = "chumuk-cafe-pwa-v11";
+const CACHE_NAME = "chumuk-cafe-pwa-v13";
 const BASE_PATH = new URL(".", self.location.href).pathname.replace(/\/+$/, "");
 
 const APP_SHELL_URLS = [
@@ -14,6 +14,8 @@ const APP_SHELL_URLS = [
   `${BASE_PATH}/settings/`,
   `${BASE_PATH}/help/`,
   `${BASE_PATH}/logo.jpg`,
+  `${BASE_PATH}/logo.png`,
+  `${BASE_PATH}/preview.html`,
   `${BASE_PATH}/manifest.webmanifest`,
   `${BASE_PATH}/icons/icon-192x192.png`,
   `${BASE_PATH}/icons/icon-512x512.png`,

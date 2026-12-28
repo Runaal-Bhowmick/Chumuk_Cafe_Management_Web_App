@@ -142,12 +142,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
+  const isPublicInvoiceRoute = pathname.startsWith("/invoice");
+
   return (
     <>
-      {!introDone && <OpeningIntro onComplete={handleIntroComplete} />}
+      {!introDone && !isPublicInvoiceRoute && (
+        <OpeningIntro onComplete={handleIntroComplete} />
+      )}
 
       {!hydrated ? (
         <div className="min-h-screen bg-[#FBEADB]" aria-busy="true" />
+      ) : !isAuthenticated && isPublicInvoiceRoute ? (
+        <div className="min-h-screen flex flex-col bg-[#FBEADB] text-[#2D0A0A]">
+          <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 pt-5 pb-10 sm:px-6 sm:pt-7">
+            {children}
+          </main>
+        </div>
       ) : !isAuthenticated ? (
         introDone ? (
           <LoginScreen />
@@ -157,7 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : (
     <div className="min-h-screen flex flex-col bg-[#FBEADB] text-[#2D0A0A]">
       {/* Dedicated Permanent Header */}
-      <header className="sticky top-0 z-40 w-full border-b border-[#E5D1C1] bg-[#FFF9F2]/95 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-40 w-full border-b border-[#E5D1C1] bg-[#FFF9F2]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           {/* Left: Hamburger Menu */}
           <button
@@ -374,7 +384,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div key={pathname} className="animate-page-enter flex-1">
           {children}
         </div>
-        <footer className="mt-8 border-t border-[#E5D1C1] pt-4 text-center">
+        <footer className="no-print mt-8 border-t border-[#E5D1C1] pt-4 text-center">
           <p className="text-xs font-bold text-[#590505]">
             ☕ Made By Runaal For Chumuk
           </p>
@@ -382,7 +392,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Mobile bottom tab bar */}
-      <nav aria-label="Tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E5D1C1] bg-[#FFF9F2] pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav aria-label="Tabs" className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E5D1C1] bg-[#FFF9F2] pb-[env(safe-area-inset-bottom)] md:hidden">
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = pathname === t.href;

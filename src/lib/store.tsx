@@ -72,6 +72,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   nextOrderSequence: 1,
   configUpdatedAt: "",
   businessOpen: true,
+  instagramUrl: "https://www.instagram.com/",
+  googleBusinessUrl: "https://www.google.com/search?q=Chumuk+Cafe",
+  whatsappPreviewUrl:
+    "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html",
+  siteBaseUrl:
+    "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App",
   authUsername: DEFAULT_AUTH_USERNAME,
   authPassword: DEFAULT_AUTH_PASSWORD,
 };
@@ -1163,6 +1169,22 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 remote.config.businessOpen !== undefined
                   ? remote.config.businessOpen
                   : nextSettings.businessOpen,
+              instagramUrl:
+                remote.config.instagramUrl !== undefined
+                  ? remote.config.instagramUrl
+                  : nextSettings.instagramUrl,
+              googleBusinessUrl:
+                remote.config.googleBusinessUrl !== undefined
+                  ? remote.config.googleBusinessUrl
+                  : nextSettings.googleBusinessUrl,
+              whatsappPreviewUrl:
+                remote.config.whatsappPreviewUrl !== undefined
+                  ? remote.config.whatsappPreviewUrl
+                  : nextSettings.whatsappPreviewUrl,
+              siteBaseUrl:
+                remote.config.siteBaseUrl !== undefined
+                  ? remote.config.siteBaseUrl
+                  : nextSettings.siteBaseUrl,
               configUpdatedAt: remoteTs || nextSettings.configUpdatedAt,
             };
           }

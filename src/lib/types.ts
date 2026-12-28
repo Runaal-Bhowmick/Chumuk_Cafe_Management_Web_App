@@ -70,6 +70,10 @@ export interface AppSettings {
   nextOrderSequence: number;
   configUpdatedAt: string;
   businessOpen?: boolean;
+  instagramUrl?: string;
+  googleBusinessUrl?: string;
+  whatsappPreviewUrl?: string;
+  siteBaseUrl?: string;
   authUsername?: string;
   authPassword?: string;
 }

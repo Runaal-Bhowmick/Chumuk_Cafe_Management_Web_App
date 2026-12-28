@@ -2,11 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import {
   CheckCircle2,
   ExternalLink,
   Loader2,
   MessageCircle,
+  Printer,
   ReceiptText,
   X,
 } from "lucide-react";
@@ -280,6 +282,17 @@ export function InvoiceModal({
 
           {/* Phase 5 & Phase 6 Action Buttons */}
           <div className="flex flex-col gap-3 pt-1">
+            <Link
+              href={`/invoice/${encodeURIComponent(
+                effectiveOrder.orderNumber || effectiveOrder.id
+              )}`}
+              onClick={onClose}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#590505]/30 bg-[#FBEADB] px-4 py-3 text-sm font-extrabold text-[#590505] transition-colors hover:bg-[#F2DFCF]"
+            >
+              <Printer className="h-4 w-4 text-[#D4802A]" />
+              <span>Open Printable E-Bill / Save PDF</span>
+            </Link>
+
             {whatsappUrl ? (
               <a
                 href={whatsappUrl}

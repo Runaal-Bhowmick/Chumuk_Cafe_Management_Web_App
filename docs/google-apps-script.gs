@@ -1,5 +1,6 @@
 /**
  * Chumuk Cafe — 2-Workbook Sync, Month-End Archiver & Sales Ledger (Google Apps Script)
+ * Script Version: Sync v8 (Multi-Device Live Sync, Unpaid Credits, E-Bill Lookup & Preview Settings)
  *
  * Workbook 1 (THIS Spreadsheet — Live Operations & Current Month Daily Sales):
  * - SalesLedger: Current month's completed sales (powers Daily/Weekly Analytics & Order History).
@@ -8,20 +9,20 @@
  * - UnpaidCredits: Multi-day pay-later customer credit entries (persists across midnight resets until cleared).
  * - MidnightArchive: Safety archive of any unpaid Pending orders cleared at 12:00 AM.
  * - MenuItems: Shared cafe menu synced across all devices.
- * - AppConfig: Shared cafe settings, continuous Order ID sequence, Workbook 2 ID, and reset dates.
+ * - AppConfig: Shared cafe settings, continuous Order ID sequence, Workbook 2 ID, social/preview URLs, and reset dates.
  *
  * Workbook 2 (Archive Spreadsheet — Monthly & Yearly History):
  * - Automatically receives finished-month tabs named e.g. "Dec 2026", "Jan 2027".
  * - Powers Monthly and Yearly views in Analytics.
  *
- * Setup:
+ * Setup & Updating (Sync v8):
  * 1. Create Workbook 1 & Workbook 2 in the same Google account.
- * 2. In Workbook 1 -> Extensions -> Apps Script -> paste this code into Code.gs -> Save.
- * 3. Deploy -> New deployment (or Manage deployments -> Edit -> New version) -> Web app:
- *      - Execute as: Me
- *      - Who has access: Anyone
+ * 2. In Workbook 1 -> Extensions -> Apps Script -> paste this entire script into Code.gs -> Save.
+ * 3. First time: Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
+ *    When updating to Sync v8: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
  *    Approve Google's permission prompt so Workbook 1 can write to Workbook 2.
- * 4. In Chumuk Cafe Settings, paste Workbook 1's /exec URL AND Workbook 2's Sheet URL/ID.
+ * 4. In Chumuk Cafe Settings, paste Workbook 1's /exec URL AND Workbook 2's Sheet URL/ID,
+ *    then click Test Connection to verify "Sync v8".
  */
 
 var SHEETS = {
@@ -1088,7 +1089,7 @@ function buildSyncPayload_(businessDate) {
   var nextSeq = getNextOrderSequence_(cfg);
   return {
     ok: true,
-    syncVersion: 7,
+    syncVersion: 8,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
@@ -1113,6 +1114,10 @@ function buildSyncPayload_(businessDate) {
         cfg.businessOpen !== undefined && cfg.businessOpen !== ""
           ? String(cfg.businessOpen).toLowerCase() === "true"
           : undefined,
+      instagramUrl: cfg.instagramUrl !== undefined ? cfg.instagramUrl : undefined,
+      googleBusinessUrl: cfg.googleBusinessUrl !== undefined ? cfg.googleBusinessUrl : undefined,
+      whatsappPreviewUrl: cfg.whatsappPreviewUrl !== undefined ? cfg.whatsappPreviewUrl : undefined,
+      siteBaseUrl: cfg.siteBaseUrl !== undefined ? cfg.siteBaseUrl : undefined,
       nextOrderSequence: nextSeq,
       configUpdatedAt: cfg.configUpdatedAt || undefined,
     },
@@ -1130,7 +1135,7 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
-        syncVersion: 7,
+        syncVersion: 8,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
@@ -1142,7 +1147,7 @@ function doPost(e) {
       var creditRes = upsertCreditEntry_(body.credit || {});
       return jsonResponse_({
         ok: true,
-        syncVersion: 7,
+        syncVersion: 8,
         credit: creditRes.credit,
         nextOrderSequence: creditRes.nextOrderSequence,
         deleted: Boolean(creditRes.deleted),
@@ -1178,6 +1183,18 @@ function doPost(e) {
         }
         if (incomingCfg.businessOpen !== undefined) {
           updates.businessOpen = Boolean(incomingCfg.businessOpen);
+        }
+        if (incomingCfg.instagramUrl !== undefined) {
+          updates.instagramUrl = incomingCfg.instagramUrl;
+        }
+        if (incomingCfg.googleBusinessUrl !== undefined) {
+          updates.googleBusinessUrl = incomingCfg.googleBusinessUrl;
+        }
+        if (incomingCfg.whatsappPreviewUrl !== undefined) {
+          updates.whatsappPreviewUrl = incomingCfg.whatsappPreviewUrl;
+        }
+        if (incomingCfg.siteBaseUrl !== undefined) {
+          updates.siteBaseUrl = incomingCfg.siteBaseUrl;
         }
         if (incomingCfg.nextOrderSequence !== undefined) {
           var currentNext = getNextOrderSequence_(cfg);
@@ -1252,7 +1269,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 7,
+        syncVersion: 8,
       });
     }
 
@@ -1261,6 +1278,144 @@ function doGet(e) {
       locked = true;
       var businessDate = (e && e.parameter && e.parameter.businessDate) || "";
       return jsonResponse_(buildSyncPayload_(businessDate));
+    }
+
+    if (action === "get_order") {
+      var targetRaw = String((e && e.parameter && e.parameter.id) || "").trim().replace(/^#/, "");
+      var targetLower = targetRaw.toLowerCase();
+      var targetNum = targetLower.replace(/^0+/, "");
+      var cfgMap = readConfigMap_();
+      var cfgPayload = {
+        cafeName: cfgMap.cafeName || undefined,
+        logoText: cfgMap.logoText || undefined,
+        logoImageUrl: cfgMap.logoImageUrl !== undefined ? cfgMap.logoImageUrl : undefined,
+        currencySymbol: cfgMap.currencySymbol || undefined,
+        gstRate: cfgMap.gstRate !== undefined && cfgMap.gstRate !== "" ? Number(cfgMap.gstRate) : undefined,
+        defaultCountryCode: cfgMap.defaultCountryCode || undefined,
+        instagramUrl: cfgMap.instagramUrl !== undefined ? cfgMap.instagramUrl : undefined,
+        googleBusinessUrl: cfgMap.googleBusinessUrl !== undefined ? cfgMap.googleBusinessUrl : undefined,
+      };
+      var isMatch = function (candId, candNum) {
+        if (candId && String(candId).trim().toLowerCase() === targetLower) return true;
+        if (candNum) {
+          var cn = String(candNum).trim().replace(/^#/, "").toLowerCase();
+          var cnStripped = cn.replace(/^0+/, "");
+          if (cn === targetLower || (targetNum && cnStripped === targetNum)) return true;
+        }
+        return false;
+      };
+
+      var liveOrders = readAllLiveOrders_();
+      for (var li = 0; li < liveOrders.length; li++) {
+        if (!liveOrders[li].deleted && isMatch(liveOrders[li].id, liveOrders[li].orderNumber)) {
+          return jsonResponse_({ ok: true, found: true, order: liveOrders[li], config: cfgPayload });
+        }
+      }
+
+      var credits = readAllCredits_();
+      for (var ci = 0; ci < credits.length; ci++) {
+        if (!credits[ci].deleted && isMatch(credits[ci].id, credits[ci].orderNumber)) {
+          var cItem = credits[ci];
+          return jsonResponse_({
+            ok: true,
+            found: true,
+            config: cfgPayload,
+            order: {
+              id: cItem.id,
+              businessDate: cItem.businessDate,
+              orderNumber: cItem.orderNumber,
+              orderSequence: cItem.orderSequence,
+              customerName: cItem.customerName,
+              whatsappNumber: cItem.whatsappNumber,
+              paymentMethod: "UPI",
+              items: cItem.items,
+              subtotal: cItem.subtotal,
+              gstRate: cItem.gstRate,
+              gstAmount: cItem.gstAmount,
+              total: cItem.total,
+              notes: cItem.notes ? "Unpaid Credit • " + cItem.notes : "Unpaid Credit (Pay Later)",
+              status: "pending",
+              createdAt: cItem.createdAt,
+              updatedAt: cItem.updatedAt,
+              sheetSyncStatus: "synced",
+            },
+          });
+        }
+      }
+
+      var salesSheet = getOrCreateSheet_(SHEETS.SALES, SALES_HEADERS);
+      if (salesSheet.getLastRow() > 1) {
+        var sVals = salesSheet.getRange(2, 1, salesSheet.getLastRow() - 1, SALES_HEADERS.length).getValues();
+        for (var si = 0; si < sVals.length; si++) {
+          var sNum = normalizeOrderNumber_(sVals[si][1]);
+          var sId = String(sVals[si][12] || "");
+          if (isMatch(sId, sNum)) {
+            var mappedSale = mapSalesRowsToObjects_([sVals[si]])[0];
+            return jsonResponse_({
+              ok: true,
+              found: true,
+              config: cfgPayload,
+              order: {
+                id: sId || "sheet_" + sNum,
+                businessDate: normalizeDateKey_(mappedSale.timestamp),
+                orderNumber: sNum,
+                orderSequence: parseInt(sNum, 10) || 0,
+                customerName: mappedSale.customerName || "Customer",
+                whatsappNumber: mappedSale.whatsappNumber || "",
+                paymentMethod: mappedSale.paymentMethod || "UPI",
+                items: mappedSale.items || [],
+                subtotal: mappedSale.subtotal || 0,
+                gstRate: mappedSale.gstRate || 0,
+                gstAmount: mappedSale.gst || 0,
+                total: mappedSale.total || 0,
+                notes: mappedSale.notes,
+                status: "completed",
+                createdAt: mappedSale.timestamp,
+                completedAt: mappedSale.timestamp,
+                updatedAt: mappedSale.timestamp,
+                sheetSyncStatus: "synced",
+              },
+            });
+          }
+        }
+      }
+
+      var archRes = readArchiveWorkbookRows_();
+      if (archRes && Array.isArray(archRes.rows)) {
+        for (var ai = 0; ai < archRes.rows.length; ai++) {
+          var ar = archRes.rows[ai];
+          if (isMatch(null, ar.orderNumber)) {
+            var aNum = normalizeOrderNumber_(ar.orderNumber);
+            return jsonResponse_({
+              ok: true,
+              found: true,
+              config: cfgPayload,
+              order: {
+                id: "archive_" + aNum,
+                businessDate: normalizeDateKey_(ar.timestamp),
+                orderNumber: aNum,
+                orderSequence: parseInt(aNum, 10) || 0,
+                customerName: ar.customerName || "Customer",
+                whatsappNumber: ar.whatsappNumber || "",
+                paymentMethod: ar.paymentMethod || "UPI",
+                items: ar.items || [],
+                subtotal: ar.subtotal || 0,
+                gstRate: ar.gstRate || 0,
+                gstAmount: ar.gst || 0,
+                total: ar.total || 0,
+                notes: ar.notes,
+                status: "completed",
+                createdAt: ar.timestamp,
+                completedAt: ar.timestamp,
+                updatedAt: ar.timestamp,
+                sheetSyncStatus: "synced",
+              },
+            });
+          }
+        }
+      }
+
+      return jsonResponse_({ ok: true, found: false, config: cfgPayload });
     }
 
     if (action === "list_archive") {

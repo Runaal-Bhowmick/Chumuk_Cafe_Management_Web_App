@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   CloudCheck,
   CloudOff,
   History,
+  Printer,
   RefreshCw,
   Search,
 } from "lucide-react";
@@ -293,10 +295,17 @@ export default function OrderHistoryPage() {
                 </p>
               </div>
 
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <div className="flex items-center justify-between gap-2 sm:justify-end">
                 <span className="font-mono text-lg font-extrabold text-[#590505]">
                   {formatCurrency(order.total, settings.currencySymbol, true)}
                 </span>
+                <Link
+                  href={`/invoice/${encodeURIComponent(order.orderNumber || order.id)}`}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#590505]/25 bg-[#FFF9F2] px-3 py-2 text-xs font-bold text-[#590505] hover:bg-[#F2DFCF]"
+                >
+                  <Printer className="h-3.5 w-3.5 text-[#D4802A]" />
+                  <span>E-Bill</span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(order)}

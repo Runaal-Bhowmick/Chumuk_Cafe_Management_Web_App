@@ -167,6 +167,10 @@ export async function syncSettingsToSheet(
       archiveSpreadsheetInput: settings.archiveSpreadsheetInput,
       nextOrderSequence: settings.nextOrderSequence,
       businessOpen: settings.businessOpen !== false,
+      instagramUrl: settings.instagramUrl ?? "",
+      googleBusinessUrl: settings.googleBusinessUrl ?? "",
+      whatsappPreviewUrl: settings.whatsappPreviewUrl ?? "",
+      siteBaseUrl: settings.siteBaseUrl ?? "",
       configUpdatedAt: settings.configUpdatedAt,
     },
   });
@@ -407,6 +411,174 @@ export async function fetchArchiveOrdersFromWorkbook2(
   }
 }
 
+export async function fetchOrderInvoiceById(
+  scriptUrl: string,
+  orderIdOrNumber: string
+): Promise<{
+  ok: boolean;
+  found: boolean;
+  order?: Order;
+  config?: Partial<AppSettings>;
+  error?: string;
+}> {
+  const trimmed = scriptUrl.trim();
+  const target = orderIdOrNumber.trim();
+  if (!trimmed || !target) {
+    return { ok: false, found: false, error: "Missing script URL or Order ID" };
+  }
+
+  const normalizeTarget = (val: string) => {
+    const clean = val.trim().replace(/^#/, "");
+    const digitsOnly = clean.replace(/^0+/, "");
+    return { raw: clean.toLowerCase(), num: digitsOnly.toLowerCase() };
+  };
+  const wanted = normalizeTarget(target);
+  const matchesId = (candidateId?: string, candidateNum?: string) => {
+    if (candidateId && candidateId.trim().toLowerCase() === wanted.raw) return true;
+    if (candidateNum) {
+      const c = normalizeTarget(candidateNum);
+      if (c.raw === wanted.raw || (wanted.num && c.num === wanted.num)) return true;
+    }
+    return false;
+  };
+
+  try {
+    const url = new URL(trimmed);
+    url.searchParams.set("action", "get_order");
+    url.searchParams.set("id", target);
+    url.searchParams.set("_t", String(Date.now()));
+    const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        ok?: boolean;
+        found?: boolean;
+        order?: Order | null;
+        config?: Partial<AppSettings>;
+        error?: string;
+      };
+      if (data && typeof data.found === "boolean") {
+        if (data.found && data.order) {
+          return { ok: true, found: true, order: data.order, config: data.config };
+        }
+        return { ok: true, found: false, config: data.config };
+      }
+    }
+  } catch {
+    // Fall back below if older Apps Script version doesn't implement get_order
+  }
+
+  // Fallback for older Code.gs deployments: query sync + SalesLedger + Workbook 2 Archive
+  try {
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate()
+    ).padStart(2, "0")}`;
+    const [syncRes, ledgerRes] = await Promise.all([
+      fetchRemoteSyncState(trimmed, todayKey),
+      fetchOrdersFromSheet(trimmed),
+    ]);
+
+    if (syncRes.ok) {
+      const liveMatch = (syncRes.liveOrders || []).find(
+        (o) => !o.deleted && matchesId(o.id, o.orderNumber)
+      );
+      if (liveMatch) {
+        return { ok: true, found: true, order: liveMatch, config: syncRes.config };
+      }
+      const creditMatch = (syncRes.unpaidCredits || []).find(
+        (c) => !c.deleted && matchesId(c.id, c.orderNumber)
+      );
+      if (creditMatch) {
+        return {
+          ok: true,
+          found: true,
+          config: syncRes.config,
+          order: {
+            ...creditMatch,
+            paymentMethod: "UPI",
+            status: "pending",
+            notes: creditMatch.notes
+              ? `Unpaid Credit • ${creditMatch.notes}`
+              : "Unpaid Credit (Pay Later)",
+          },
+        };
+      }
+    }
+
+    const rowToOrder = (r: SheetLedgerRow): Order => ({
+      id: `sheet_${r.orderNumber}`,
+      businessDate: (r.timestamp || "").slice(0, 10) || todayKey,
+      orderNumber: r.orderNumber,
+      orderSequence: Number.parseInt(r.orderNumber, 10) || 0,
+      customerName: r.customerName || "Customer",
+      whatsappNumber: r.whatsappNumber || "",
+      paymentMethod:
+        r.paymentMethod === "Cash" || r.paymentMethod === "Both"
+          ? r.paymentMethod
+          : "UPI",
+      items:
+        Array.isArray(r.items) && r.items.length > 0
+          ? r.items.map((it, idx) => ({
+              menuItemId: `sheet_${r.orderNumber}_${idx}`,
+              name: it.name,
+              unitPrice: Number(it.unitPrice) || 0,
+              quantity: Number(it.quantity) || 1,
+            }))
+          : [
+              {
+                menuItemId: `sheet_${r.orderNumber}_summary`,
+                name: r.itemizedList || "Order Items",
+                unitPrice: Number(r.subtotal) || Number(r.total) || 0,
+                quantity: 1,
+              },
+            ],
+      subtotal: Number(r.subtotal) || 0,
+      gstRate: Number(r.gstRate) || 0,
+      gstAmount: Number(r.gst) || 0,
+      total: Number(r.total) || 0,
+      ...(r.notes?.trim() ? { notes: r.notes.trim() } : {}),
+      status: "completed",
+      createdAt: r.timestamp || new Date().toISOString(),
+      completedAt: r.timestamp || new Date().toISOString(),
+      updatedAt: r.timestamp || new Date().toISOString(),
+      sheetSyncStatus: "synced",
+    });
+
+    if (ledgerRes.ok) {
+      const ledgerMatch = ledgerRes.rows.find((r) => matchesId(undefined, r.orderNumber));
+      if (ledgerMatch) {
+        return {
+          ok: true,
+          found: true,
+          order: rowToOrder(ledgerMatch),
+          config: syncRes.config,
+        };
+      }
+    }
+
+    const archiveRes = await fetchArchiveOrdersFromWorkbook2(trimmed);
+    if (archiveRes.ok) {
+      const archiveMatch = archiveRes.rows.find((r) => matchesId(undefined, r.orderNumber));
+      if (archiveMatch) {
+        return {
+          ok: true,
+          found: true,
+          order: rowToOrder(archiveMatch),
+          config: syncRes.config,
+        };
+      }
+    }
+
+    return { ok: true, found: false, config: syncRes.config };
+  } catch (err) {
+    return {
+      ok: false,
+      found: false,
+      error: err instanceof Error ? err.message : "Failed to fetch invoice from Google Sheets",
+    };
+  }
+}
+
 export async function testSheetConnection(
   scriptUrl: string,
   archiveInput = ""
@@ -445,9 +617,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 7
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v7)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v7 (with Unpaid Credits sync).`,
+          data.syncVersion && data.syncVersion >= 8
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v8)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v8.`,
       };
     }
     return {
