@@ -84,6 +84,11 @@ const TABS = [
   { href: "/menu", label: "Menu", icon: UtensilsCrossed },
 ] as const;
 
+const DESKTOP_TABS = [
+  ...TABS,
+  { href: "/favourites", label: "Favourites", icon: Star },
+] as const;
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [introDone, setIntroDone] = useState(false);
@@ -209,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav aria-label="Primary" className="ml-auto mr-2 hidden items-center gap-1 md:flex">
-            {TABS.map((t) => (
+            {DESKTOP_TABS.map((t) => (
               <Link key={t.href} href={t.href} aria-current={pathname === t.href ? "page" : undefined}
                 className={`rounded-full px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${pathname === t.href ? "bg-[#590505] text-[#FBE5C8] shadow-soft" : "text-[#590505] hover:bg-[#F2DFCF]"}`}>
                 {t.label}

@@ -590,7 +590,7 @@ export function OrderBuilder({
         <section className="lg:col-span-5">
           <form
             onSubmit={handleSubmitOrder}
-            className="sticky top-20 rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 sm:p-5 shadow-soft space-y-4"
+            className="rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 shadow-soft space-y-4 sm:p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
           >
             {/* Header with Continuous Order ID */}
             <div className="flex items-center justify-between border-b border-[#E5D1C1] pb-3">
@@ -724,31 +724,41 @@ export function OrderBuilder({
                 <span>Customer Identification</span>
               </div>
 
-              {favourites.length > 0 && (
-                <div>
+              <div>
+                <div className="mb-1 flex items-center justify-between gap-2">
                   <label
                     htmlFor="order-favourite-select"
-                    className="mb-1 block text-xs font-bold text-[#2D0A0A]"
+                    className="block text-xs font-bold text-[#2D0A0A]"
                   >
                     Favourite Customer
                   </label>
-                  <select
-                    id="order-favourite-select"
-                    value={selectedFavouriteId}
-                    onChange={(e) =>
-                      handleFavouriteDropdownChange(e.target.value)
-                    }
-                    className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 text-sm font-medium text-[#2D0A0A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+                  <Link
+                    href="/favourites"
+                    className="text-[11px] font-bold text-[#590505] underline decoration-[#D4802A] underline-offset-2 hover:text-[#7A1515]"
                   >
-                    <option value="">Select a favourite customer...</option>
-                    {favourites.map((fav) => (
-                      <option key={fav.id} value={fav.id}>
-                        {fav.name} — {fav.whatsappNumber}
-                      </option>
-                    ))}
-                  </select>
+                    {favourites.length > 0 ? "Manage Favourites" : "+ Add Favourite"}
+                  </Link>
                 </div>
-              )}
+                <select
+                  id="order-favourite-select"
+                  value={selectedFavouriteId}
+                  onChange={(e) =>
+                    handleFavouriteDropdownChange(e.target.value)
+                  }
+                  className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 text-sm font-medium text-[#2D0A0A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+                >
+                  <option value="">
+                    {favourites.length > 0
+                      ? "Select a favourite customer..."
+                      : "No favourite customers saved yet..."}
+                  </option>
+                  {favourites.map((fav) => (
+                    <option key={fav.id} value={fav.id}>
+                      {fav.name} — {fav.whatsappNumber}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
               <div>
                 <label
