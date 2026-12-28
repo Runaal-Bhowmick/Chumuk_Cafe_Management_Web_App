@@ -16,12 +16,14 @@ import {
   getLocalDateKey,
   isSameLocalDay,
   msUntilNextMidnight,
+  normalizeWhatsAppNumber,
 } from "./format";
 import {
   fetchArchiveOrdersFromWorkbook2,
   fetchOrdersFromSheet,
   fetchRemoteSyncState,
   pushAllStateToSheet,
+  syncCreditUpsertToSheet,
   syncFavouritesToSheet,
   syncMenuItemsToSheet,
   syncOrderUpsertToSheet,
@@ -31,6 +33,7 @@ import {
 } from "./sheets";
 import type {
   AppSettings,
+  CreditEntry,
   FavouriteCustomer,
   MenuItem,
   Order,
@@ -45,6 +48,7 @@ const STORAGE_KEYS = {
   MENU: "chumuk_menu_v1",
   FAVOURITES: "chumuk_favourites_v1",
   ORDERS: "chumuk_orders_v1",
+  CREDITS: "chumuk_unpaid_credits_v1",
   ARCHIVED_ORDERS: "chumuk_archived_orders_v2",
   SETTINGS: "chumuk_settings_v1",
   AUTH_SESSION: "chumuk_auth_session_v1",
@@ -122,6 +126,7 @@ interface PersistedSnapshot {
   allMenuItems: MenuItem[];
   allFavourites: FavouriteCustomer[];
   orders: Order[];
+  unpaidCredits: CreditEntry[];
   archivedOrders: Order[];
   settings: AppSettings;
   isAuthenticated: boolean;
@@ -135,6 +140,7 @@ const SERVER_SNAPSHOT: PersistedSnapshot = {
   allMenuItems: [],
   allFavourites: [],
   orders: [],
+  unpaidCredits: [],
   archivedOrders: [],
   settings: DEFAULT_SETTINGS,
   isAuthenticated: false,
@@ -236,6 +242,7 @@ function loadClientSnapshot(): PersistedSnapshot {
     []
   );
   const loadedOrdersRaw = readJsonStorage<Order[]>(STORAGE_KEYS.ORDERS, []);
+  const loadedCreditsRaw = readJsonStorage<CreditEntry[]>(STORAGE_KEYS.CREDITS, []);
   let loadedArchived = readJsonStorage<Order[]>(
     STORAGE_KEYS.ARCHIVED_ORDERS,
     []
@@ -300,6 +307,18 @@ function loadClientSnapshot(): PersistedSnapshot {
     };
   });
 
+  // Normalize missing, serial, or UTC-shifted businessDate / updatedAt on stored credits
+  const normalizedCredits: CreditEntry[] = loadedCreditsRaw.map((c) => {
+    const cleanDate =
+      normalizeDateKey(c.businessDate) ||
+      (c.createdAt ? getLocalDateKey(new Date(c.createdAt)) : todayKey);
+    return {
+      ...c,
+      businessDate: cleanDate || todayKey,
+      updatedAt: c.updatedAt || c.createdAt || new Date().toISOString(),
+    };
+  });
+
   // Keep archivedOrders updated with all completed orders seen locally
   loadedArchived = mergeArchivedOrders(
     loadedArchived,
@@ -313,6 +332,7 @@ function loadClientSnapshot(): PersistedSnapshot {
     allMenuItems: loadedMenu,
     allFavourites: loadedFavourites,
     orders: normalizedOrders,
+    unpaidCredits: normalizedCredits,
     archivedOrders: loadedArchived,
     settings: loadedSettings,
     isAuthenticated,
@@ -334,7 +354,11 @@ function loadClientSnapshot(): PersistedSnapshot {
     window.localStorage.setItem(STORAGE_KEYS.BUSINESS_DATE, storedBusinessDate);
   }
 
-  const maxExistingSeq = [...snap.orders, ...snap.archivedOrders].reduce(
+  const maxExistingSeq = [
+    ...snap.orders,
+    ...snap.unpaidCredits,
+    ...snap.archivedOrders,
+  ].reduce(
     (max, o) => Math.max(max, o.orderSequence || Number(o.orderNumber) || 0),
     0
   );
@@ -358,6 +382,10 @@ function persistSnapshot(next: PersistedSnapshot, broadcast = true) {
     JSON.stringify(next.allFavourites)
   );
   window.localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(next.orders));
+  window.localStorage.setItem(
+    STORAGE_KEYS.CREDITS,
+    JSON.stringify(next.unpaidCredits)
+  );
   window.localStorage.setItem(
     STORAGE_KEYS.ARCHIVED_ORDERS,
     JSON.stringify(next.archivedOrders)
@@ -431,6 +459,8 @@ interface CafeStoreContextValue {
   pendingOrders: Order[];
   completedOrders: Order[];
   archivedOrders: Order[];
+  unpaidCredits: CreditEntry[];
+  unpaidCustomerCount: number;
   settings: AppSettings;
   todayRevenue: number;
   todayCompletedCount: number;
@@ -490,6 +520,27 @@ interface CafeStoreContextValue {
   updatePendingOrderNotes: (orderId: string, notes: string) => void;
   deletePendingOrder: (orderId: string) => void;
   markOrderAsPaid: (orderId: string) => Promise<Order | undefined>;
+  createCreditOrder: (input: {
+    customerName: string;
+    whatsappNumber: string;
+    items: OrderItem[];
+    notes?: string;
+  }) => CreditEntry;
+  updateCreditEntryItemQty: (
+    creditId: string,
+    menuItemId: string,
+    delta: number
+  ) => void;
+  deleteCreditEntry: (creditId: string) => void;
+  clearCustomerCredits: (
+    creditIds: string[],
+    settleOptions?: {
+      logToSalesLedger?: boolean;
+      paymentMethod?: PaymentMethod;
+      customerName?: string;
+      whatsappNumber?: string;
+    }
+  ) => Promise<void>;
   retrySheetSync: (orderId: string) => Promise<boolean>;
   syncAllPendingToSheet: () => Promise<{ synced: number; failed: number }>;
   fetchSheetLedger: () => Promise<{
@@ -591,6 +642,32 @@ function normalizeRemoteOrder(order: Order): Order {
   };
 }
 
+function normalizeRemoteCredit(credit: CreditEntry): CreditEntry {
+  const cleanDate =
+    normalizeDateKey(credit.businessDate) ||
+    (credit.createdAt ? normalizeDateKey(credit.createdAt) : "");
+  const rawNum = String(credit.orderNumber || "").trim();
+  const cleanNum = /^\d{6,}$/.test(rawNum)
+    ? rawNum
+    : formatOrderNumber(credit.orderSequence || Number(rawNum) || 1);
+  const rawStatus = String(credit.status || "unpaid");
+  const isDeleted =
+    Boolean(credit.deleted) || rawStatus === "deleted" || rawStatus === "cleared";
+  return {
+    ...credit,
+    businessDate: cleanDate || credit.businessDate,
+    orderNumber: cleanNum,
+    status:
+      rawStatus === "cleared"
+        ? "cleared"
+        : isDeleted
+        ? "deleted"
+        : "unpaid",
+    deleted: isDeleted,
+    sheetSyncStatus: "synced",
+  };
+}
+
 export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const snapshot = useSyncExternalStore(
     subscribeStore,
@@ -607,6 +684,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     allMenuItems,
     allFavourites,
     orders,
+    unpaidCredits: rawCredits,
     archivedOrders,
     settings,
   } = snapshot;
@@ -625,6 +703,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     new Map()
   );
   const inFlightOrderIdsRef = useRef<Set<string>>(new Set());
+  const creditDebounceRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+  const inFlightCreditIdsRef = useRef<Set<string>>(new Set());
   const inFlightMenuIdsRef = useRef<Set<string>>(new Set());
   const inFlightFavouriteIdsRef = useRef<Set<string>>(new Set());
   const syncEpochRef = useRef(0);
@@ -784,6 +866,102 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [pushOrderUp]
+  );
+
+  const pushCreditUp = useCallback(async (credit: CreditEntry) => {
+    const snap = loadClientSnapshot();
+    const scriptUrl = snap.settings.googleScriptUrl.trim();
+    if (!scriptUrl) return false;
+
+    inFlightCreditIdsRef.current.add(credit.id);
+    syncEpochRef.current += 1;
+    try {
+      const res = await syncCreditUpsertToSheet(scriptUrl, credit);
+      if (res.ok) {
+        syncEpochRef.current += 1;
+        updateStoreState((curr) => {
+          const canonical = res.credit
+            ? normalizeRemoteCredit(res.credit)
+            : undefined;
+          const nextCredits = curr.unpaidCredits.map((c) => {
+            if (c.id !== credit.id) return c;
+            if (res.deleted || c.deleted) {
+              return {
+                ...(canonical && c.updatedAt <= canonical.updatedAt ? canonical : c),
+                deleted: true,
+                status: c.status === "cleared" ? ("cleared" as const) : ("deleted" as const),
+                sheetSyncStatus: "synced" as const,
+                sheetSyncError: undefined,
+              };
+            }
+            return canonical && c.updatedAt <= canonical.updatedAt && !canonical.deleted
+              ? canonical
+              : {
+                  ...c,
+                  sheetSyncStatus: "synced" as const,
+                  sheetSyncError: undefined,
+                };
+          });
+          const nextSeq = Math.max(
+            curr.settings.nextOrderSequence,
+            res.nextOrderSequence || 0
+          );
+          return {
+            ...curr,
+            unpaidCredits: nextCredits,
+            settings:
+              nextSeq > curr.settings.nextOrderSequence
+                ? { ...curr.settings, nextOrderSequence: nextSeq }
+                : curr.settings,
+          };
+        });
+        return true;
+      }
+
+      updateStoreState((curr) => ({
+        ...curr,
+        unpaidCredits: curr.unpaidCredits.map((c) =>
+          c.id === credit.id
+            ? {
+                ...c,
+                sheetSyncStatus: "failed",
+                sheetSyncError: res.error,
+              }
+            : c
+        ),
+      }));
+      return false;
+    } finally {
+      inFlightCreditIdsRef.current.delete(credit.id);
+    }
+  }, []);
+
+  const scheduleCreditSync = useCallback(
+    (creditId: string, immediate = false) => {
+      const existingTimer = creditDebounceRef.current.get(creditId);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        creditDebounceRef.current.delete(creditId);
+      }
+
+      const execute = () => {
+        creditDebounceRef.current.delete(creditId);
+        const latest = loadClientSnapshot().unpaidCredits.find(
+          (c) => c.id === creditId
+        );
+        if (latest) {
+          void pushCreditUp(latest);
+        }
+      };
+
+      if (immediate) {
+        execute();
+      } else {
+        const timer = setTimeout(execute, 450);
+        creditDebounceRef.current.set(creditId, timer);
+      }
+    },
+    [pushCreditUp]
   );
 
   const pushMenuItemsUp = useCallback(async (items: MenuItem[]) => {
@@ -990,7 +1168,42 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        const highestLocalSeq = [...mergedOrders, ...working.archivedOrders].reduce(
+        // Merge unpaidCredits (persists across midnight resets!)
+        const creditMap = new Map<string, CreditEntry>();
+        const pendingCreditSet = new Set(creditDebounceRef.current.keys());
+        for (const id of inFlightCreditIdsRef.current) {
+          pendingCreditSet.add(id);
+        }
+
+        for (const rawRemoteCredit of remote.unpaidCredits || []) {
+          const rc = normalizeRemoteCredit(rawRemoteCredit);
+          creditMap.set(rc.id, rc);
+        }
+
+        for (const lc of working.unpaidCredits) {
+          const rc = creditMap.get(lc.id);
+          if (!rc) {
+            if (!lc.deleted || pendingCreditSet.has(lc.id) || !allowRemoteRemoval) {
+              creditMap.set(lc.id, lc);
+            }
+          } else if (
+            pendingCreditSet.has(lc.id) ||
+            lc.updatedAt > rc.updatedAt ||
+            (lc.deleted && lc.updatedAt >= rc.updatedAt)
+          ) {
+            creditMap.set(lc.id, lc);
+          }
+        }
+
+        const mergedCredits = Array.from(creditMap.values()).sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt)
+        );
+
+        const highestLocalSeq = [
+          ...mergedOrders,
+          ...mergedCredits,
+          ...working.archivedOrders,
+        ].reduce(
           (max, o) => Math.max(max, o.orderSequence || 0),
           0
         );
@@ -1010,6 +1223,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           allMenuItems: mergedMenu,
           allFavourites: mergedFavourites,
           orders: mergedOrders,
+          unpaidCredits: mergedCredits,
           archivedOrders: mergeArchivedOrders(
             working.archivedOrders,
             completedToday
@@ -1043,7 +1257,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const todayKey = getLocalDateKey();
 
-      // First push any locally-modified unsynced items/orders
+      // First push any locally-modified unsynced items/orders/credits
       if (didInitialPushRef.current !== scriptUrl) {
         const pushStartEpoch = syncEpochRef.current;
         const pushRes = await pushAllStateToSheet(scriptUrl, {
@@ -1051,6 +1265,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           menuItems: snap.allMenuItems,
           favouriteCustomers: snap.allFavourites,
           orders: snap.orders,
+          credits: snap.unpaidCredits,
         });
         if (pushRes.ok) {
           didInitialPushRef.current = scriptUrl;
@@ -1078,6 +1293,15 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         );
         for (const o of unsynced) {
           await pushOrderUp(o);
+        }
+        const unsyncedCredits = snap.unpaidCredits.filter(
+          (c) =>
+            c.sheetSyncStatus !== "synced" &&
+            !creditDebounceRef.current.has(c.id) &&
+            !inFlightCreditIdsRef.current.has(c.id)
+        );
+        for (const c of unsyncedCredits) {
+          await pushCreditUp(c);
         }
       }
 
@@ -1108,7 +1332,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     } finally {
       isSyncingRef.current = false;
     }
-  }, [applyRemoteSyncState, pushOrderUp]);
+  }, [applyRemoteSyncState, pushCreditUp, pushOrderUp]);
 
   const checkAndRunMidnightReset = useCallback(async () => {
     const snap = loadClientSnapshot();
@@ -1698,6 +1922,285 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [markLocalOrderTouched, pushOrderUp]
   );
 
+  const createCreditOrder = useCallback(
+    (input: {
+      customerName: string;
+      whatsappNumber: string;
+      items: OrderItem[];
+      notes?: string;
+    }): CreditEntry => {
+      let created!: CreditEntry;
+      const nowIso = new Date().toISOString();
+      const todayKey = getLocalDateKey();
+
+      updateStoreState((curr) => {
+        const rolled =
+          curr.businessDate < todayKey
+            ? applyRolloverToSnapshot(curr, todayKey).next
+            : curr;
+        const seq = Math.max(1, rolled.settings.nextOrderSequence);
+        const totals = calculateOrderTotals(input.items, rolled.settings.gstRate);
+        const cleanNotes = input.notes?.trim();
+        created = {
+          id: createId("crd"),
+          businessDate: todayKey,
+          orderSequence: seq,
+          orderNumber: formatOrderNumber(seq),
+          customerName: input.customerName.trim(),
+          whatsappNumber: input.whatsappNumber.trim(),
+          items: input.items.filter((i) => i.quantity > 0),
+          subtotal: totals.subtotal,
+          gstRate: totals.gstRate,
+          gstAmount: totals.gstAmount,
+          total: totals.total,
+          ...(cleanNotes ? { notes: cleanNotes } : {}),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          status: "unpaid",
+          sheetSyncStatus: rolled.settings.googleScriptUrl.trim()
+            ? "pending"
+            : "idle",
+        };
+        return {
+          ...rolled,
+          unpaidCredits: [created, ...rolled.unpaidCredits],
+          settings: {
+            ...rolled.settings,
+            nextOrderSequence: seq + 1,
+          },
+        };
+      });
+
+      syncEpochRef.current += 1;
+      scheduleCreditSync(created.id, true);
+      return created;
+    },
+    [scheduleCreditSync]
+  );
+
+  const updateCreditEntryItemQty = useCallback(
+    (creditId: string, menuItemId: string, delta: number) => {
+      if (loadClientSnapshot().settings.businessOpen === false) return;
+      syncEpochRef.current += 1;
+      const nowIso = new Date().toISOString();
+      let deletedNow = false;
+
+      updateStoreState((curr) => ({
+        ...curr,
+        unpaidCredits: curr.unpaidCredits.map((entry) => {
+          if (entry.id !== creditId || entry.deleted) return entry;
+          const nextItems = entry.items
+            .map((item) =>
+              item.menuItemId === menuItemId
+                ? { ...item, quantity: item.quantity + delta }
+                : item
+            )
+            .filter((item) => item.quantity > 0);
+          if (nextItems.length === 0) {
+            deletedNow = true;
+            return {
+              ...entry,
+              items: [],
+              subtotal: 0,
+              gstAmount: 0,
+              total: 0,
+              deleted: true,
+              status: "deleted" as const,
+              updatedAt: nowIso,
+              sheetSyncStatus: curr.settings.googleScriptUrl.trim()
+                ? "pending"
+                : entry.sheetSyncStatus,
+            };
+          }
+          const totals = calculateOrderTotals(nextItems, entry.gstRate);
+          return {
+            ...entry,
+            items: nextItems,
+            subtotal: totals.subtotal,
+            gstAmount: totals.gstAmount,
+            total: totals.total,
+            updatedAt: nowIso,
+            sheetSyncStatus: curr.settings.googleScriptUrl.trim()
+              ? "pending"
+              : entry.sheetSyncStatus,
+          };
+        }),
+      }));
+
+      scheduleCreditSync(creditId, deletedNow);
+    },
+    [scheduleCreditSync]
+  );
+
+  const deleteCreditEntry = useCallback(
+    (creditId: string) => {
+      if (loadClientSnapshot().settings.businessOpen === false) return;
+      syncEpochRef.current += 1;
+      const pendingTimer = creditDebounceRef.current.get(creditId);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        creditDebounceRef.current.delete(creditId);
+      }
+
+      const nowIso = new Date().toISOString();
+      let tombstone: CreditEntry | undefined;
+      let hasSheetUrl = false;
+
+      updateStoreState((curr) => {
+        const target = curr.unpaidCredits.find((c) => c.id === creditId);
+        if (!target || target.deleted) return curr;
+        hasSheetUrl = Boolean(curr.settings.googleScriptUrl.trim());
+        if (!hasSheetUrl) {
+          return {
+            ...curr,
+            unpaidCredits: curr.unpaidCredits.filter((c) => c.id !== creditId),
+          };
+        }
+        tombstone = {
+          ...target,
+          deleted: true,
+          status: "deleted",
+          updatedAt: nowIso,
+          sheetSyncStatus: "pending",
+        };
+        return {
+          ...curr,
+          unpaidCredits: curr.unpaidCredits.map((c) =>
+            c.id === creditId ? tombstone! : c
+          ),
+        };
+      });
+
+      if (hasSheetUrl && tombstone) {
+        void pushCreditUp(tombstone);
+      }
+    },
+    [pushCreditUp]
+  );
+
+  const clearCustomerCredits = useCallback(
+    async (
+      creditIds: string[],
+      settleOptions?: {
+        logToSalesLedger?: boolean;
+        paymentMethod?: PaymentMethod;
+        customerName?: string;
+        whatsappNumber?: string;
+      }
+    ) => {
+      const snap = loadClientSnapshot();
+      if (snap.settings.businessOpen === false) return;
+      if (creditIds.length === 0) return;
+
+      syncEpochRef.current += 1;
+      const idSet = new Set(creditIds);
+      for (const cid of idSet) {
+        const timer = creditDebounceRef.current.get(cid);
+        if (timer) {
+          clearTimeout(timer);
+          creditDebounceRef.current.delete(cid);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const todayKey = getLocalDateKey();
+      const hasSheetUrl = Boolean(snap.settings.googleScriptUrl.trim());
+      const targets = snap.unpaidCredits.filter(
+        (c) => idSet.has(c.id) && !c.deleted
+      );
+      if (targets.length === 0) return;
+
+      const tombstones: CreditEntry[] = [];
+      let settlementOrder: Order | undefined;
+
+      updateStoreState((curr) => {
+        const clearedList = curr.unpaidCredits
+          .map((c) => {
+            if (!idSet.has(c.id) || c.deleted) return c;
+            const clearedEntry: CreditEntry = {
+              ...c,
+              deleted: true,
+              status: "cleared",
+              updatedAt: nowIso,
+              sheetSyncStatus: hasSheetUrl ? "pending" : "synced",
+            };
+            tombstones.push(clearedEntry);
+            return clearedEntry;
+          })
+          .filter((c) => (hasSheetUrl ? true : !idSet.has(c.id)));
+
+        if (settleOptions?.logToSalesLedger) {
+          const itemAgg = new Map<string, OrderItem>();
+          for (const t of targets) {
+            for (const it of t.items) {
+              const key = `${it.menuItemId}::${it.unitPrice}`;
+              const prev = itemAgg.get(key);
+              if (prev) {
+                prev.quantity += it.quantity;
+              } else {
+                itemAgg.set(key, { ...it });
+              }
+            }
+          }
+          const combinedItems = Array.from(itemAgg.values());
+          const seq = Math.max(1, curr.settings.nextOrderSequence);
+          const subtotal = targets.reduce((s, t) => s + t.subtotal, 0);
+          const gstAmount = targets.reduce((s, t) => s + t.gstAmount, 0);
+          const total = targets.reduce((s, t) => s + t.total, 0);
+          const refs = targets.map((t) => `#${t.orderNumber}`).join(", ");
+          settlementOrder = {
+            id: createId("ord"),
+            businessDate: todayKey,
+            orderSequence: seq,
+            orderNumber: formatOrderNumber(seq),
+            customerName: settleOptions.customerName || targets[0].customerName,
+            whatsappNumber:
+              settleOptions.whatsappNumber || targets[0].whatsappNumber,
+            paymentMethod: settleOptions.paymentMethod || "UPI",
+            items: combinedItems,
+            subtotal,
+            gstRate: targets[0].gstRate,
+            gstAmount,
+            total,
+            notes: `Credit Cleared (${refs})`,
+            status: "completed",
+            createdAt: nowIso,
+            completedAt: nowIso,
+            updatedAt: nowIso,
+            sheetSyncStatus: hasSheetUrl ? "pending" : "idle",
+          };
+          return {
+            ...curr,
+            unpaidCredits: clearedList,
+            orders: [settlementOrder, ...curr.orders],
+            archivedOrders: mergeArchivedOrders(curr.archivedOrders, [
+              settlementOrder,
+            ]),
+            settings: {
+              ...curr.settings,
+              nextOrderSequence: seq + 1,
+            },
+          };
+        }
+
+        return {
+          ...curr,
+          unpaidCredits: clearedList,
+        };
+      });
+
+      if (hasSheetUrl) {
+        for (const t of tombstones) {
+          await pushCreditUp(t);
+        }
+        if (settlementOrder) {
+          await pushOrderUp(settlementOrder);
+        }
+      }
+    },
+    [pushCreditUp, pushOrderUp]
+  );
+
   const retrySheetSync = useCallback(
     async (orderId: string): Promise<boolean> => {
       const snap = loadClientSnapshot();
@@ -1730,8 +2233,15 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       if (ok) synced += 1;
       else failed += 1;
     }
+    for (const credit of snap.unpaidCredits.filter(
+      (c) => c.sheetSyncStatus !== "synced"
+    )) {
+      const ok = await pushCreditUp(credit);
+      if (ok) synced += 1;
+      else failed += 1;
+    }
     return { synced, failed };
-  }, [pushOrderUp]);
+  }, [pushCreditUp, pushOrderUp]);
 
   const fetchSheetLedger = useCallback(async () => {
     const scriptUrl = loadClientSnapshot().settings.googleScriptUrl;
@@ -1820,6 +2330,18 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       const snap = loadClientSnapshot();
       const scriptUrl = snap.settings.googleScriptUrl.trim();
       if (scriptUrl && typeof navigator !== "undefined" && navigator.onLine) {
+        const debouncedCreditIds = Array.from(creditDebounceRef.current.keys());
+        for (const cid of debouncedCreditIds) {
+          const timer = creditDebounceRef.current.get(cid);
+          if (timer) clearTimeout(timer);
+          creditDebounceRef.current.delete(cid);
+          const latestCredit = loadClientSnapshot().unpaidCredits.find(
+            (c) => c.id === cid
+          );
+          if (latestCredit) {
+            await pushCreditUp(latestCredit);
+          }
+        }
         const unsynced = [
           ...snap.orders.filter((o) => o.sheetSyncStatus !== "synced"),
           ...snap.archivedOrders.filter(
@@ -1830,6 +2352,11 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         ];
         for (const o of unsynced) {
           await pushOrderUp(o);
+        }
+        for (const c of snap.unpaidCredits.filter(
+          (cr) => cr.sheetSyncStatus !== "synced"
+        )) {
+          await pushCreditUp(c);
         }
       }
 
@@ -1860,7 +2387,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsBusinessToggling(false);
     }
-  }, [pushOrderUp]);
+  }, [pushCreditUp, pushOrderUp]);
 
   const openBusiness = useCallback(async (): Promise<boolean> => {
     setIsBusinessToggling(true);
@@ -1967,6 +2494,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         menuItems: snap.allMenuItems.filter((m) => !m.deleted),
         favourites: snap.allFavourites.filter((f) => !f.deleted),
         orders: snap.orders.filter((o) => !o.deleted),
+        unpaidCredits: snap.unpaidCredits.filter((c) => !c.deleted),
         archivedOrders: snap.archivedOrders,
         settings: snap.settings,
       },
@@ -1981,6 +2509,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         menuItems?: MenuItem[];
         favourites?: FavouriteCustomer[];
         orders?: Order[];
+        unpaidCredits?: CreditEntry[];
         archivedOrders?: Order[];
         settings?: Partial<AppSettings>;
       };
@@ -2003,6 +2532,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
             ? parsed.favourites
             : curr.allFavourites,
           orders: nextOrders,
+          unpaidCredits: Array.isArray(parsed.unpaidCredits)
+            ? parsed.unpaidCredits
+            : curr.unpaidCredits,
           archivedOrders: nextArchived,
           settings:
             parsed.settings && typeof parsed.settings === "object"
@@ -2043,6 +2575,26 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     () => visibleOrders.filter((o) => o.status === "completed"),
     [visibleOrders]
   );
+
+  const unpaidCredits = useMemo(
+    () =>
+      rawCredits
+        .filter((c) => !c.deleted && c.status !== "cleared" && c.status !== "deleted")
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [rawCredits]
+  );
+
+  const unpaidCustomerCount = useMemo(() => {
+    const keys = new Set<string>();
+    for (const c of unpaidCredits) {
+      const phoneKey = normalizeWhatsAppNumber(
+        c.whatsappNumber,
+        settings.defaultCountryCode
+      );
+      keys.add(phoneKey || `name:${c.customerName.trim().toLowerCase()}`);
+    }
+    return keys.size;
+  }, [settings.defaultCountryCode, unpaidCredits]);
 
   const { todayRevenue, todayCompletedCount } = useMemo(() => {
     if (!hydrated || !mountedAtMs) {
@@ -2094,6 +2646,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     pendingOrders,
     completedOrders,
     archivedOrders,
+    unpaidCredits,
+    unpaidCustomerCount,
     settings,
     todayRevenue,
     todayCompletedCount,
@@ -2122,6 +2676,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     updatePendingOrderNotes,
     deletePendingOrder,
     markOrderAsPaid,
+    createCreditOrder,
+    updateCreditEntryItemQty,
+    deleteCreditEntry,
+    clearCustomerCredits,
     retrySheetSync,
     syncAllPendingToSheet,
     fetchSheetLedger,

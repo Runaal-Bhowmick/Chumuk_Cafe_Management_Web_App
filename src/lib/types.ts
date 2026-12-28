@@ -74,6 +74,27 @@ export interface AppSettings {
   authPassword?: string;
 }
 
+export interface CreditEntry {
+  id: string;
+  businessDate: string;
+  orderNumber: string;
+  orderSequence: number;
+  customerName: string;
+  whatsappNumber: string;
+  items: OrderItem[];
+  subtotal: number;
+  gstRate: number;
+  gstAmount: number;
+  total: number;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+  status?: "unpaid" | "deleted" | "cleared";
+  sheetSyncStatus: SheetSyncStatus;
+  sheetSyncError?: string;
+  deleted?: boolean;
+}
+
 export interface SheetLedgerRow {
   timestamp: string;
   orderNumber: string;
@@ -97,6 +118,7 @@ export interface RemoteSyncState {
   lastResetDate: string;
   nextOrderSequence: number;
   liveOrders: Order[];
+  unpaidCredits?: CreditEntry[];
   menuItems: MenuItem[];
   favouriteCustomers?: FavouriteCustomer[];
   config?: Partial<AppSettings>;

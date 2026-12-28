@@ -5,6 +5,7 @@
  * - SalesLedger: Current month's completed sales (powers Daily/Weekly Analytics & Order History).
  *                Archived to Workbook 2 and wiped clean automatically when the month ends.
  * - LiveOrders: Today's active Pending + Completed orders synced across all devices (reset at 12:00 AM).
+ * - UnpaidCredits: Multi-day pay-later customer credit entries (persists across midnight resets until cleared).
  * - MidnightArchive: Safety archive of any unpaid Pending orders cleared at 12:00 AM.
  * - MenuItems: Shared cafe menu synced across all devices.
  * - AppConfig: Shared cafe settings, continuous Order ID sequence, Workbook 2 ID, and reset dates.
@@ -26,6 +27,7 @@
 var SHEETS = {
   SALES: "SalesLedger",
   LIVE_ORDERS: "LiveOrders",
+  CREDITS: "UnpaidCredits",
   MIDNIGHT_ARCHIVE: "MidnightArchive",
   MENU: "MenuItems",
   FAVOURITES: "FavouriteCustomers",
@@ -66,6 +68,24 @@ var LIVE_ORDER_HEADERS = [
   "Created At",
   "Completed At",
   "Updated At",
+  "Notes",
+];
+
+var CREDIT_HEADERS = [
+  "Credit ID",
+  "Business Date",
+  "Order Number",
+  "Order Sequence",
+  "Customer Name",
+  "WhatsApp Number",
+  "Items JSON",
+  "Subtotal",
+  "GST Rate",
+  "GST Amount",
+  "Total",
+  "Created At",
+  "Updated At",
+  "Status",
   "Notes",
 ];
 
@@ -492,7 +512,7 @@ function rowToLiveOrder_(r) {
   };
 }
 
-function writeLiveOrderRow_(sheet, rowIndex, rowValues) {
+function writeFormattedTextRow_(sheet, rowIndex, colCount, rowValues) {
   if (sheet && typeof sheet.getRange === "function") {
     if (typeof sheet.getMaxRows === "function" && rowIndex > sheet.getMaxRows()) {
       sheet.insertRowAfter(Math.max(1, rowIndex - 1));
@@ -501,19 +521,27 @@ function writeLiveOrderRow_(sheet, rowIndex, rowValues) {
     if (typeof textRange.setNumberFormat === "function") {
       textRange.setNumberFormat("@");
     }
-    sheet.getRange(rowIndex, 1, 1, LIVE_ORDER_HEADERS.length).setValues([rowValues]);
+    sheet.getRange(rowIndex, 1, 1, colCount).setValues([rowValues]);
     return;
   }
   sheet.appendRow(rowValues);
 }
 
-function appendLiveOrderRow_(sheet, rowValues) {
+function appendFormattedTextRow_(sheet, colCount, rowValues) {
   if (sheet && typeof sheet.getLastRow === "function" && typeof sheet.getRange === "function") {
     var nextRow = Math.max(2, sheet.getLastRow() + 1);
-    writeLiveOrderRow_(sheet, nextRow, rowValues);
+    writeFormattedTextRow_(sheet, nextRow, colCount, rowValues);
     return;
   }
   sheet.appendRow(rowValues);
+}
+
+function writeLiveOrderRow_(sheet, rowIndex, rowValues) {
+  writeFormattedTextRow_(sheet, rowIndex, LIVE_ORDER_HEADERS.length, rowValues);
+}
+
+function appendLiveOrderRow_(sheet, rowValues) {
+  appendFormattedTextRow_(sheet, LIVE_ORDER_HEADERS.length, rowValues);
 }
 
 function liveOrderToRow_(o) {
@@ -625,7 +653,162 @@ function getNextOrderSequence_(cfg) {
       if (liveSeq >= seq) seq = liveSeq + 1;
     }
   }
+  var creditSheet = getOrCreateSheet_(SHEETS.CREDITS, CREDIT_HEADERS);
+  if (creditSheet.getLastRow() > 1) {
+    var creditSeqs = creditSheet.getRange(2, 4, creditSheet.getLastRow() - 1, 1).getValues();
+    for (var k = 0; k < creditSeqs.length; k++) {
+      var cSeq = Number(creditSeqs[k][0] || 0);
+      if (cSeq >= seq) seq = cSeq + 1;
+    }
+  }
   return seq;
+}
+
+function rowToCreditEntry_(r) {
+  var parsedItems = [];
+  try {
+    parsedItems = JSON.parse(r[6] || "[]");
+  } catch (_) {
+    parsedItems = [];
+  }
+  var statusVal = String(r[13] || "unpaid");
+  return {
+    id: String(r[0] || ""),
+    businessDate: normalizeDateKey_(r[1]),
+    orderNumber: normalizeOrderNumber_(r[2], r[3]),
+    orderSequence: Number(r[3] || 0),
+    customerName: String(r[4] || ""),
+    whatsappNumber: String(r[5] || ""),
+    items: parsedItems,
+    subtotal: Number(r[7] || 0),
+    gstRate: Number(r[8] || 0),
+    gstAmount: Number(r[9] || 0),
+    total: Number(r[10] || 0),
+    createdAt: normalizeIsoString_(r[11]),
+    updatedAt: normalizeIsoString_(r[12]),
+    status: statusVal,
+    notes: String(r[14] || "") || undefined,
+    deleted: statusVal === "deleted" || statusVal === "cleared",
+    sheetSyncStatus: "synced",
+  };
+}
+
+function creditEntryToRow_(c) {
+  var isDel = Boolean(c.deleted) || c.status === "deleted" || c.status === "cleared";
+  var statusText = isDel
+    ? c.status === "cleared"
+      ? "cleared"
+      : "deleted"
+    : "unpaid";
+  return [
+    String(c.id || ""),
+    normalizeDateKey_(c.businessDate) || String(c.businessDate || ""),
+    normalizeOrderNumber_(c.orderNumber, c.orderSequence),
+    Number(c.orderSequence || 0),
+    String(c.customerName || ""),
+    String(c.whatsappNumber || ""),
+    JSON.stringify(Array.isArray(c.items) ? c.items : []),
+    Number(c.subtotal || 0),
+    Number(c.gstRate || 0),
+    Number(c.gstAmount || 0),
+    Number(c.total || 0),
+    String(c.createdAt || ""),
+    String(c.updatedAt || new Date().toISOString()),
+    statusText,
+    String(c.notes || ""),
+  ];
+}
+
+function upsertCreditEntry_(entry) {
+  var cfg = readConfigMap_();
+  var creditSheet = getOrCreateSheet_(SHEETS.CREDITS, CREDIT_HEADERS);
+  var lastRow = creditSheet.getLastRow();
+  var matchRowIndex = -1;
+  var existingEntry = null;
+  var maxSeq = getNextOrderSequence_(cfg) - 1;
+  var orderNumConflict = false;
+
+  if (lastRow > 1) {
+    var rows = creditSheet.getRange(2, 1, lastRow - 1, CREDIT_HEADERS.length).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      var curr = rowToCreditEntry_(rows[i]);
+      if (!curr.id) continue;
+      if (curr.id === entry.id) {
+        matchRowIndex = i + 2;
+        existingEntry = curr;
+      } else if (curr.orderNumber === entry.orderNumber) {
+        orderNumConflict = true;
+      }
+      if (curr.orderSequence > maxSeq) maxSeq = curr.orderSequence;
+    }
+  }
+
+  var saved = JSON.parse(JSON.stringify(entry));
+  saved.businessDate = normalizeDateKey_(saved.businessDate) || normalizeDateKey_(new Date());
+  saved.updatedAt = normalizeIsoString_(saved.updatedAt) || new Date().toISOString();
+
+  var isDeleted = Boolean(saved.deleted) || saved.status === "deleted" || saved.status === "cleared";
+  if (isDeleted) {
+    saved.deleted = true;
+    saved.status = saved.status === "cleared" ? "cleared" : "deleted";
+    if (matchRowIndex > 0 && existingEntry) {
+      if (existingEntry.updatedAt && saved.updatedAt < existingEntry.updatedAt) {
+        return {
+          credit: existingEntry,
+          nextOrderSequence: getNextOrderSequence_(cfg),
+          deleted: Boolean(existingEntry.deleted),
+        };
+      }
+      writeFormattedTextRow_(creditSheet, matchRowIndex, CREDIT_HEADERS.length, creditEntryToRow_(saved));
+    } else {
+      appendFormattedTextRow_(creditSheet, CREDIT_HEADERS.length, creditEntryToRow_(saved));
+    }
+    var seqAfterDel = Math.max(getNextOrderSequence_(cfg), (saved.orderSequence || 0) + 1);
+    writeConfigMap_({ nextOrderSequence: seqAfterDel });
+    return { credit: saved, nextOrderSequence: seqAfterDel, deleted: true };
+  }
+
+  saved.status = "unpaid";
+  saved.deleted = false;
+  if (matchRowIndex > 0 && existingEntry) {
+    if (existingEntry.updatedAt && saved.updatedAt < existingEntry.updatedAt) {
+      saved = existingEntry;
+    } else {
+      writeFormattedTextRow_(creditSheet, matchRowIndex, CREDIT_HEADERS.length, creditEntryToRow_(saved));
+    }
+  } else {
+    if (orderNumConflict || !saved.orderSequence) {
+      var allocated = Math.max(maxSeq + 1, getNextOrderSequence_(cfg));
+      saved.orderSequence = allocated;
+      saved.orderNumber = formatPaddedOrderNumber_(allocated);
+    }
+    appendFormattedTextRow_(creditSheet, CREDIT_HEADERS.length, creditEntryToRow_(saved));
+  }
+
+  var nextSeq = Math.max(getNextOrderSequence_(cfg), (saved.orderSequence || 0) + 1);
+  writeConfigMap_({ nextOrderSequence: nextSeq });
+  return { credit: saved, nextOrderSequence: nextSeq, deleted: false };
+}
+
+function readAllCredits_() {
+  var creditSheet = getOrCreateSheet_(SHEETS.CREDITS, CREDIT_HEADERS);
+  var lastRow = creditSheet.getLastRow();
+  if (lastRow <= 1) return [];
+  var rows = creditSheet.getRange(2, 1, lastRow - 1, CREDIT_HEADERS.length).getValues();
+  var list = [];
+  var sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  for (var i = 0; i < rows.length; i++) {
+    var c = rowToCreditEntry_(rows[i]);
+    if (!c.id) continue;
+    if (c.deleted && c.updatedAt) {
+      var parsedMs = new Date(c.updatedAt).getTime();
+      if (!isNaN(parsedMs) && parsedMs < sevenDaysAgoMs) {
+        continue;
+      }
+    }
+    list.push(c);
+  }
+  return list;
 }
 
 function upsertLiveOrder_(order, businessDate) {
@@ -905,11 +1088,12 @@ function buildSyncPayload_(businessDate) {
   var nextSeq = getNextOrderSequence_(cfg);
   return {
     ok: true,
-    syncVersion: 6,
+    syncVersion: 7,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
     liveOrders: readAllLiveOrders_(),
+    unpaidCredits: readAllCredits_(),
     menuItems: readAllMenuItems_(),
     favouriteCustomers: readAllFavouriteCustomers_(),
     config: {
@@ -946,11 +1130,22 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
-        syncVersion: 6,
+        syncVersion: 7,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
         deleted: Boolean(res.deleted),
+      });
+    }
+
+    if (action === "upsert_credit") {
+      var creditRes = upsertCreditEntry_(body.credit || {});
+      return jsonResponse_({
+        ok: true,
+        syncVersion: 7,
+        credit: creditRes.credit,
+        nextOrderSequence: creditRes.nextOrderSequence,
+        deleted: Boolean(creditRes.deleted),
       });
     }
 
@@ -1021,6 +1216,11 @@ function doPost(e) {
           upsertLiveOrder_(body.orders[i], bDate);
         }
       }
+      if (Array.isArray(body.credits)) {
+        for (var c = 0; c < body.credits.length; c++) {
+          upsertCreditEntry_(body.credits[c]);
+        }
+      }
       return jsonResponse_(buildSyncPayload_(bDate));
     }
 
@@ -1052,7 +1252,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 6,
+        syncVersion: 7,
       });
     }
 

@@ -1,4 +1,4 @@
-import type { AppSettings, Order, OrderItem } from "./types";
+import type { AppSettings, CreditEntry, Order, OrderItem } from "./types";
 
 export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -130,6 +130,67 @@ export function buildWhatsAppInvoiceMessage(
   lines.push(`*Grand Total: ${formatCurrency(order.total, sym, true)}*`);
   lines.push(`----------------------------`);
   lines.push(`Thank you for visiting ${settings.cafeName || "Chumuk Cafe"}!`);
+
+  return lines.join("\n");
+}
+
+export function buildWhatsAppCreditMessage(
+  customerName: string,
+  whatsappNumber: string,
+  entries: CreditEntry[],
+  settings: AppSettings
+): string {
+  const sym = settings.currencySymbol || "₹";
+  const sorted = [...entries].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
+  const totalBalance = roundMoney(
+    sorted.reduce((sum, entry) => sum + entry.total, 0)
+  );
+
+  const lines: string[] = [
+    `*${settings.cafeName || "Chumuk Cafe"}*`,
+    `Unpaid Credit / Account Statement`,
+    `----------------------------`,
+    `Customer: ${customerName}`,
+    ...(whatsappNumber ? [`Phone: ${whatsappNumber}`] : []),
+    `Pending Entries: ${sorted.length}`,
+    `----------------------------`,
+  ];
+
+  sorted.forEach((entry, idx) => {
+    const dt = new Date(entry.createdAt);
+    const whenText = Number.isNaN(dt.getTime())
+      ? entry.businessDate
+      : dt.toLocaleString("en-IN", {
+          weekday: "short",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        });
+    lines.push(`${idx + 1}. *${whenText}* (#${entry.orderNumber})`);
+    for (const item of entry.items) {
+      const lineTotal = roundMoney(item.unitPrice * item.quantity);
+      lines.push(
+        `   • ${item.name} × ${item.quantity} = ${formatCurrency(lineTotal, sym, true)}`
+      );
+    }
+    if (entry.notes?.trim()) {
+      lines.push(`   Note: ${entry.notes.trim()}`);
+    }
+    if (entry.gstAmount > 0) {
+      lines.push(`   GST (${entry.gstRate}%): ${formatCurrency(entry.gstAmount, sym, true)}`);
+    }
+    lines.push(`   *Day Total: ${formatCurrency(entry.total, sym, true)}*`);
+    lines.push(``);
+  });
+
+  lines.push(`----------------------------`);
+  lines.push(`*Total Unpaid Balance: ${formatCurrency(totalBalance, sym, true)}*`);
+  lines.push(`Thank you! — ${settings.cafeName || "Chumuk Cafe"}`);
 
   return lines.join("\n");
 }

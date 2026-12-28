@@ -1,151 +1,124 @@
-# Chumuk Cafe — POS, Billing & Google Sheets PWA
+# ☕ Chumuk Cafe — POS, Billing & Cloud Ledger PWA
 
-An installable Progressive Web App (PWA) for **Chumuk Cafe** built with **Next.js 16**, **TypeScript**, and **Tailwind CSS**, designed for fast counter ordering, live bill editing, WhatsApp GST invoicing, multi-device Google Sheets synchronization, and static hosting on **GitHub Pages**.
+An installable Progressive Web App (PWA) built for **Chumuk Cafe** — designed for mobile phones, tablets, and counter laptops. Manage live counter orders, customer credit accounts (**Unpaid Credits**), digital GST WhatsApp invoices, menu availability, multi-device Google Sheets synchronization, automated 12:00 AM resets, and monthly/yearly analytics from one fast app.
 
----
-
-## Features
-
-### 1. Permanent Header, Global Navigation & Home Screen (`/`)
-* **Permanent Header:** Visible across every page with a left **Hamburger Menu**, centered **Chumuk Cafe Logo** (logo-only by default, with a Settings option to show text beside the logo), and a right **Home** button.
-* **Hamburger Drawer:** Links to **Orders & Billing**, **Analytics**, **Menu Manager**, **Favourites**, **Order History**, **Settings**, and **Help**.
-* **Running Sales Total:** Displays today's real-time completed revenue (`₹`), today's order count, next continuous Order ID, and active pending queue count.
-* **Global Search Bar & Quick Actions:** Search bar at the top activates item recommendations/search inline on Home, paired with **New Order**, **Orders & Billing**, and **Add Items** action cards.
-
-### 2. Menu Manager (`/menu`)
-* Add, edit, and delete dishes with **Name**, **Description**, and **Price (`₹`)**.
-* **Available / Sold Out Toggle:** Instantly hide/disable dishes without deleting them from the menu.
-* **Mark Frequent Orders:** Tag daily staples (e.g., Chai, Cigarettes, Fries) so they appear automatically when starting an order.
-
-### 3. Interactive Ordering & Search (`/new-order` & Home Search)
-* **Frequent Recommendations:** Displays frequent items automatically before typing.
-* **Live Search:** Typing clears recommendations and shows matching items; **Sold Out** items appear greyed out with disabled `+` / `-` buttons so they cannot be added.
-* **Immediate `+` / `-` Controls:** Adjust cart quantities directly on each item card.
-* **Continuous Sequential Order ID:** Zero-padded 6-digit Order ID (`000001`, `000002`, ...) that continues across days and months without resetting.
-* **Customer Identification & Favourites Dropdown:** Select a saved regular customer from the **Favourite Customer** dropdown to pre-fill **Customer Name** and **WhatsApp Number**, or type details manually for new customers.
-* **Payment Method Checkboxes:** Three mutually exclusive checkboxes for **UPI**, **Cash**, and **Both**.
-
-### 4. Favourites (`/favourites`)
-* Manage regular customers (**Name** and **WhatsApp Number**) with search, duplicate-number checks, edit, and delete.
-* Syncs across all connected devices via Google Sheets (`FavouriteCustomers`).
-
-### 5. Active Orders, Live Modification & WhatsApp Billing (`/orders`)
-* **Pending Payment & Completed Payment Tabs:** Searchable by **Customer Name**, **WhatsApp Number**, or **Order `#`**.
-* **Tap-to-Expand Live Editing:** Expand any pending order card to adjust quantities (`+` / `-`), delete items, add new available items on the spot, or switch payment method with live subtotal and GST recalculation.
-* **Digital GST Invoice & WhatsApp Billing:** Tap **Complete Payment** to review the itemized invoice (Subtotal, configurable GST %, Grand Total), open a pre-filled WhatsApp bill message (`https://wa.me/...`) to review and send manually, and tap **Mark as Paid** to move the order to **Completed Payment**.
-
-### 6. Order History (`/history`)
-* Displays completed bills for the current month fetched from **Workbook 1** (`SalesLedger` + local cache), with invoice replay and sync retry controls. Clears automatically when the month closes and archives into Workbook 2.
-
-### 7. Cross-Device Sync, Resets & 2-Workbook Analytics (`/analytics`, `/settings`)
-* **Same-Browser Sync:** Open tabs sync instantaneously via `BroadcastChannel` and `localStorage` events.
-* **Multi-Device Sync (Google Sheets):** Uses `docs/google-apps-script.gs` deployed on **Workbook 1** to sync `MenuItems`, `FavouriteCustomers`, `LiveOrders`, and `AppConfig` across phones, tablets, and laptops (~4-second background polling + immediate local writes with offline retry).
-* **12:00 AM Daily Reset:** Every night at midnight, `LiveOrders` and the **Orders & Billing** page reset to `0` for the new day (unpaid pending orders are backed up to `MidnightArchive`, while paid orders remain saved in `SalesLedger`).
-* **Month-End Auto-Archive (2-Workbook Setup):**
-  * **Workbook 1** holds live sync and current month `SalesLedger` → powers **Order History** and **Daily / Weekly** Analytics.
-  * At month-end, finished months automatically copy into monthly tabs (e.g., `Dec 2026`, `Jan 2027`) in **Workbook 2** and wipe from Workbook 1 (keeping continuous Order IDs intact) → powers **Monthly / Yearly** Analytics.
+> **Live App:** `https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/`  
+> ☕ *Made By Runaal For Chumuk*
 
 ---
 
-## Tech Stack
+## 📱 Mobile Showcase (Phone View)
 
-* **Framework:** Next.js `16.5.3` (App Router, `output: "export"` static export)
-* **Language & UI:** React `19.3.1`, TypeScript `5`, Tailwind CSS `4.3.3`, `lucide-react`
-* **PWA:** Web App Manifest (`src/app/manifest.ts`), Service Worker (`public/sw.js`), custom PNG icons (`public/icons/`)
-* **Backend / Cloud Ledger:** Google Apps Script (`docs/google-apps-script.gs`) + Google Sheets (2 Workbooks)
-* **Hosting:** GitHub Pages via GitHub Actions (`.github/workflows/deploy.yml`)
-
----
-
-## Project Structure
-
-```text
-├── .github/workflows/deploy.yml   # GitHub Pages static build & deploy workflow
-├── docs/google-apps-script.gs     # Google Apps Script (Code.gs) for 2-Workbook sync & archive
-├── local assets/Logo.jpg          # Source brand logo
-├── public/
-│   ├── .nojekyll                  # Ensures GitHub Pages serves _next/ static assets
-│   ├── icons/                     # 192x192, 512x512, and apple-touch-icon PNGs
-│   ├── logo.jpg                   # Served logo asset
-│   └── sw.js                      # Offline app-shell Service Worker
-├── src/
-│   ├── app/
-│   │   ├── analytics/page.tsx     # Daily/Weekly (WB1) & Monthly/Yearly (WB2) revenue views
-│   │   ├── favourites/page.tsx    # Regular customers manager
-│   │   ├── help/page.tsx          # Workflow, Code.gs, and PWA install guide
-│   │   ├── history/page.tsx       # Current month completed orders (WB1)
-│   │   ├── menu/page.tsx          # Menu manager (Available/Sold Out, Frequent items)
-│   │   ├── new-order/page.tsx     # Dedicated ordering flow
-│   │   ├── orders/page.tsx        # Unified Orders & Billing (Pending & Completed tabs)
-│   │   ├── settings/page.tsx      # Branding, GST %, 2-Workbook URLs, Sync Link, JSON backup
-│   │   ├── globals.css            # Custom theme CSS variables & utilities
-│   │   ├── layout.tsx             # Root layout, fonts & PWA metadata
-│   │   ├── manifest.ts            # Dynamic basePath-aware Web App Manifest
-│   │   └── page.tsx               # Home dashboard
-│   ├── components/
-│   │   ├── AppShell.tsx           # Permanent header, logo & Hamburger navigation drawer
-│   │   ├── InvoiceModal.tsx       # Digital GST invoice & WhatsApp trigger modal
-│   │   ├── OrderBuilder.tsx       # Search, Frequent recommendations, Favourites dropdown & cart
-│   │   └── PaymentMethodCheckboxes.tsx
-│   └── lib/
-│       ├── appsScriptTemplate.ts  # Generated Code.gs string for one-click copy in UI
-│       ├── basePath.ts            # Subpath helper for GitHub Pages vs local root
-│       ├── format.ts              # Currency, GST, continuous Order ID, date & WhatsApp helpers
-│       ├── sheets.ts              # Google Apps Script REST client
-│       ├── store.tsx              # Persistent client store, 12 AM/month-end rollover & sync loop
-│       └── types.ts               # Shared TypeScript interfaces
-├── next.config.ts                 # Static export configuration
-└── package.json
-```
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-login.png" width="210" alt="Phone Login Screen" /><br />
+      <strong>Opening Intro &amp; Login</strong>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-home.png" width="210" alt="Phone Home Dashboard" /><br />
+      <strong>Home Dashboard &amp; Sales</strong>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-drawer.png" width="210" alt="Phone Hamburger Menu" /><br />
+      <strong>Global Slide-Out Menu</strong>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-new-order.png" width="210" alt="Phone New Order Unpaid Option" /><br />
+      <strong>Add to Cart &amp; Unpaid Credit</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-orders.png" width="210" alt="Phone Pending Orders Live Editing" /><br />
+      <strong>Live Pending Order Edits</strong>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-invoice.png" width="210" alt="Phone Digital GST WhatsApp Invoice" /><br />
+      <strong>GST Invoice &amp; WhatsApp</strong>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-credits.png" width="210" alt="Phone Unpaid Credits Customer Card" /><br />
+      <strong>Unpaid Credits Ledger</strong>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/phone-business-closed.png" width="210" alt="Phone Business Closed Mode" /><br />
+      <strong>Close / Open Business Mode</strong>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Local Development
+## ✨ Complete Feature Guide
 
-```bash
-npm install
-npm run dev
-```
+### 1. Opening Animation & Staff/Admin Login
+* **Custom Branded Splash:** Every fresh launch plays the signature two-tone *"Chumuk"* brush reveal animation and loading bar, sliding smoothly into `"☕ Made By Runaal For Chumuk"`.
+* **Protected Access:** Built-in login gate with configurable username and password (defaults: `admin` / `chumuk@cafe`) plus a **"Keep me signed in on this device"** option and instant **Log Out** button in Settings and the Hamburger Menu.
 
-Open `http://localhost:3000` in your browser.
+### 2. Permanent Header, Mobile Tab Bar & Home Dashboard
+* **Always-Visible Header:** Every screen keeps the left **Hamburger Menu**, centered **Chumuk Logo** (logo-only or logo + text configurable in Settings), and right **Home** button.
+* **Smooth Slide-Out Hamburger Menu:** Rounded navigation drawer with live count badges for active **Orders & Billing** and **Unpaid Credits**, quick **Close/Open Business** switch, and **Log Out**.
+* **Mobile Bottom Tab Bar:** One-thumb navigation on phones between **Home**, **Orders** (with live pending badge), **New order**, **Menu**, and **More**.
+* **Running Sales Total & Quick Actions:** Shows real-time daily revenue (`₹`), completed order count, next continuous Order ID, pending queue count, **Global Search Bar** at the top, and three quick action cards (**New Order**, **Orders & Billing**, **Add Items**).
 
-To run checks and create a static production build (`./out`):
+### 3. Open Business / Close Business Mode
+* **Pause Sync & Counter When Closed:** Toggle **Close Business** (with confirmation) from Home, the Hamburger Menu, or Settings when shutting the cafe for the night:
+  * Flushes any unsynced orders or edits to Google Sheets before sleeping.
+  * Stops continuous 4-second live background polling across devices so zero unnecessary Apps Script requests run overnight.
+  * Locks counter ordering, billing edits, and catalog changes until you tap **Open Business**.
+* **Backend Automation Keeps Running:** Even while Business is Closed, the **12:00 AM nightly reset**, month-end **Workbook 2 archiving**, **Order History**, **Analytics**, and required Google Sheets updates remain active.
 
-```bash
-npx tsc --noEmit
-npm run lint
-npm run build
-```
+### 4. Menu Manager & Frequent Daily Staples
+* Add, edit, and remove menu dishes with **Name**, **Price (`₹`)**, and **Description**.
+* **Available / Sold Out Switch:** Temporarily gray out and block ordering for out-of-stock dishes without deleting them.
+* **Mark Frequent Items:** Tag everyday counter staples (Tea, Cigarettes, Fries) so they appear automatically whenever starting a new order.
+
+### 5. Interactive Ordering, Favourites & Unpaid Credit Toggle
+* **Smart Recommendations & Live Search:** Shows Frequent Items immediately before typing; typing switches instantly to matching items (Sold Out items stay disabled).
+* **Immediate `+` / `-` Quantity Controls** right on every item card and inside the live cart.
+* **Continuous Sequential Order IDs:** Zero-padded 6-digit Order IDs (`#000001`, `#000002`, ...) continue seamlessly across days and months.
+* **Favourites Dropdown:** Pick saved regular customers (managed in the **Favourites** page) from a dropdown to pre-fill **Customer Name** and **WhatsApp Number** in one tap.
+* **Customization Notes:** Optional note field (e.g., *"Less sugar chai, extra spicy"*) carried onto pending cards, invoices, WhatsApp bills, credits, and Google Sheets.
+* **Payment Method + Unpaid Option:**
+  * Choose **UPI**, **Cash**, or **Both** for normal counter orders (`Pending Payment` queue).
+  * Tick **Unpaid (Customer Credit / Pay Later)** for credit customers to log directly into their **Unpaid Credits** card instead of the daily queue.
+* **Hold-to-Confirm Safety:** Large **Hold** confirmation button prevents accidental order submissions during rush hours, paired with smooth bottom balloon toast notifications.
+
+### 6. Unpaid Credits (Customer Pay-Later Book)
+* Accessible directly from **Hamburger Menu → Unpaid Credits**.
+* **One Card per Customer:** Multiple credit visits by the same customer (grouped by WhatsApp number) automatically combine under **one card** showing total visits, item count, and live **Total Due (`₹`)**.
+* **Expandable Multi-Day Breakdown:** Tap any customer card to view every credit visit with its exact **Day of Week, Date, and Time** (e.g., `Monday, 28 Dec 2026, 12:13 pm`), order `#`, and customization notes.
+* **Partial Day Repayment (`+` / `-` & Delete Day):** Adjust quantities with **`+` / `-`** or remove an entire repaid visit with **`Delete Day`**. Totals recalculate automatically across the entry, customer card, app total, and the Google Sheet (`UnpaidCredits`).
+* **Send via WhatsApp:** Sends a complete multi-day itemized WhatsApp credit statement showing every date/day/time and remaining balance.
+* **Cleared Button:** Settles the customer's credit balance (with confirmation and an optional toggle to also record the collected payment in today's Sales Ledger via `UPI`, `Cash`, or `Both`).
+* **Survives Midnight Resets:** Unpaid credit records persist across days and months until repaid or cleared.
+
+### 7. Active Orders, Live Modification & WhatsApp GST Invoicing
+* **Pending Payment & Completed Payment Tabs** searchable by customer name, WhatsApp number, or Order `#`.
+* **Expandable Pending Cards:** Adjust item quantities (`+` / `-`), remove items, add new available dishes on the spot, edit **Customer Name**, **WhatsApp Number**, **Customization Notes**, switch **Payment Method**, or **Delete Order**.
+* **Digital GST Invoice & WhatsApp Billing:** Tap **Complete Payment** for a scrollable itemized invoice (`Subtotal`, configurable `GST %`, `Grand Total`), preview the pre-filled WhatsApp bill, tap **Send via WhatsApp** to open the customer's WhatsApp chat, and hold **Mark as Paid** to complete the order and log it to Google Sheets.
+
+### 8. Multi-Device Sync, Nightly 12 AM Reset & 2-Workbook Analytics
+* **Instant Multi-Tab & Multi-Device Sync:** Same-browser tabs sync via `BroadcastChannel`; phones and laptops stay synced via Google Sheets (`MenuItems`, `FavouriteCustomers`, `LiveOrders`, `UnpaidCredits`, and `AppConfig`).
+* **12:00 AM Daily Reset:** Automatically clears **Orders & Billing** every night at midnight (saving paid bills in `SalesLedger` and backing up unpaid counter orders to `MidnightArchive`), while preserving **Unpaid Credits**.
+* **Order History & 2-Workbook Analytics:**
+  * **Workbook 1 (`SalesLedger`):** Powers **Order History** (current month) plus **Daily** and **Weekly** Analytics, then automatically archives finished months into **Workbook 2** at month-end and clears Workbook 1.
+  * **Workbook 2 (Monthly Archive Tabs e.g. `Dec 2026`):** Powers **Monthly** and **Yearly** Analytics views without slowing down daily counter operations.
+* **Offline PWA + JSON Backup:** Works installably as a phone/desktop PWA with local storage persistence and full **Export / Import JSON Backup** in Settings.
 
 ---
 
-## Google Sheets Setup (2 Workbooks)
+## ⚙️ Quick Google Sheets Setup
 
-1. Create two Google Sheets in the **same Google account**:
-   * **Workbook 1:** Live Sync & Current Month Sales
-   * **Workbook 2:** Monthly Archive (for Monthly & Yearly Analytics)
-2. Open **Workbook 1 → Extensions → Apps Script**, paste the contents of [`docs/google-apps-script.gs`](docs/google-apps-script.gs) into `Code.gs` (or copy it directly from the app's **Settings / Help** page), and click **Save**.
-3. Click **Deploy → New deployment** (or **Manage deployments → Edit → New version** when updating), choose **Web app**, set:
-   * **Execute as:** `Me`
-   * **Who has access:** `Anyone`
-   * Authorize Google's permissions prompt so Workbook 1 can access Workbook 2.
-4. Open the web app → **Settings**:
-   * Paste Workbook 1's `/exec` URL into **Workbook 1 — Google Apps Script Web App URL**.
-   * Paste Workbook 2's Google Sheet URL (or Sheet ID) into **Workbook 2 — Archive Google Sheet URL or ID**.
-   * Click **Save Settings** and **Test Connection**.
-5. **Connect Other Devices:** Click **Copy Sync Link for Other Devices** in **Settings** and open that link on your phones/tablets before installing as a PWA.
+1. Create **Workbook 1** (Live Sync & Current Month) and **Workbook 2** (Monthly/Yearly Archive) in the same Google account.
+2. In Workbook 1, open **Extensions → Apps Script**, paste [`docs/google-apps-script.gs`](docs/google-apps-script.gs) (or copy it from **Settings → Copy Code.gs Script** inside the app) into `Code.gs`, and click **Save**.
+3. Click **Deploy → New deployment** (or **Manage deployments → Edit → New version** when updating) → **Web app** → Execute as **Me**, Who has access **Anyone**, and authorize permissions.
+4. In the app's **Settings** page, paste Workbook 1's `/exec` URL and Workbook 2's Sheet URL/ID, click **Save Settings**, and run **Test Connection**.
+5. Tap **Copy Sync Link for Other Devices** in Settings and open that link on other phones/laptops to auto-connect them before installing the PWA.
 
 ---
 
-## Deploying to GitHub Pages
-
-1. Push the repository to the `main` branch on GitHub.
-2. In your GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
-3. The workflow in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) automatically builds `./out` with the repository `basePath` and publishes your PWA over HTTPS at:
-   `https://<your-username>.github.io/Chumuk_Cafe_Management_Web_App/`
-
----
-
-## License
+## 📄 License
 
 MIT License — see [`LICENSE`](LICENSE).

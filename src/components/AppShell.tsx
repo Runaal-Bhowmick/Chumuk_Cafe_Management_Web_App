@@ -15,6 +15,7 @@ import {
   Settings,
   Star,
   UtensilsCrossed,
+  Wallet,
   X,
 } from "lucide-react";
 import { withBasePath } from "@/lib/basePath";
@@ -30,6 +31,12 @@ const NAV_LINKS = [
     label: "Orders & Billing",
     subtitle: "Pending & completed queue",
     icon: ReceiptText,
+  },
+  {
+    href: "/credits",
+    label: "Unpaid Credits",
+    subtitle: "Customer pay-later & due ledger",
+    icon: Wallet,
   },
   {
     href: "/analytics",
@@ -83,8 +90,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const drawerOpen = drawerOpenPath === pathname;
   const setDrawerOpen = (open: boolean) =>
     setDrawerOpenPath(open ? pathname : null);
-  const { hydrated, isAuthenticated, authUser, logout, settings, pendingOrders } =
-    useCafeStore();
+  const {
+    hydrated,
+    isAuthenticated,
+    authUser,
+    logout,
+    settings,
+    pendingOrders,
+    unpaidCustomerCount,
+  } = useCafeStore();
   const { showToast } = useToast();
   const activeLogoSrc = withBasePath(settings.logoImageUrl.trim() || "/logo.jpg");
 
@@ -274,6 +288,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 const active = pathname === item.href;
                 const showPendingBadge =
                   item.href === "/orders" && pendingOrders.length > 0;
+                const showCreditsBadge =
+                  item.href === "/credits" && unpaidCustomerCount > 0;
                 return (
                   <li key={item.href}>
                     <Link
@@ -304,7 +320,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           </p>
                         </div>
                       </div>
-                      {showPendingBadge && (
+                      {(showPendingBadge || showCreditsBadge) && (
                         <span
                           className={`rounded-full px-2 py-0.5 font-mono text-xs font-bold ${
                             active
@@ -312,7 +328,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               : "bg-[#FDECD7] text-[#590505] border border-[#D4802A]/40"
                           }`}
                         >
-                          {pendingOrders.length}
+                          {showCreditsBadge
+                            ? unpaidCustomerCount
+                            : pendingOrders.length}
                         </span>
                       )}
                     </Link>
@@ -344,7 +362,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ☕ Made By Runaal For Chumuk
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-[#6E4B43]">
-                {settings.cafeName} • PWA v8.3
+                {settings.cafeName} • PWA v8.4
               </p>
             </div>
           </div>

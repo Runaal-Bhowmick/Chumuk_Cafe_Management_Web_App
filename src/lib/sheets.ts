@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  CreditEntry,
   FavouriteCustomer,
   MenuItem,
   Order,
@@ -78,6 +79,36 @@ export async function syncOrderUpsertToSheet(
     order: res.data?.order,
     nextOrderSequence: res.data?.nextOrderSequence,
     stale: res.data?.stale,
+    deleted: res.data?.deleted,
+    error: res.error,
+  };
+}
+
+export async function syncCreditUpsertToSheet(
+  scriptUrl: string,
+  credit: CreditEntry
+): Promise<{
+  ok: boolean;
+  syncVersion?: number;
+  credit?: CreditEntry;
+  nextOrderSequence?: number;
+  deleted?: boolean;
+  error?: string;
+}> {
+  const res = await postToAppsScript<{
+    syncVersion?: number;
+    credit?: CreditEntry;
+    nextOrderSequence?: number;
+    deleted?: boolean;
+  }>(scriptUrl, {
+    action: "upsert_credit",
+    credit,
+  });
+  return {
+    ok: res.ok,
+    syncVersion: res.data?.syncVersion,
+    credit: res.data?.credit,
+    nextOrderSequence: res.data?.nextOrderSequence,
     deleted: res.data?.deleted,
     error: res.error,
   };
@@ -195,6 +226,7 @@ export async function pushAllStateToSheet(
     menuItems: MenuItem[];
     favouriteCustomers: FavouriteCustomer[];
     orders: Order[];
+    credits?: CreditEntry[];
   }
 ): Promise<RemoteSyncState> {
   const res = await postToAppsScript<RemoteSyncState>(scriptUrl, {
@@ -413,9 +445,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 6
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v6)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v6.`,
+          data.syncVersion && data.syncVersion >= 7
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v7)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v7 (with Unpaid Credits sync).`,
       };
     }
     return {

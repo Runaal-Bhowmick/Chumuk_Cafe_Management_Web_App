@@ -49,6 +49,7 @@ export function OrderBuilder({
     settings,
     nextOrderNumber,
     createPendingOrder,
+    createCreditOrder,
   } = useCafeStore();
   const { showToast } = useToast();
 
@@ -65,8 +66,16 @@ export function OrderBuilder({
   const [whatsappNumber, setWhatsappNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("UPI");
+  const [isUnpaid, setIsUnpaid] = useState(false);
   const [formError, setFormError] = useState("");
-  const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
+  const [createdSummary, setCreatedSummary] = useState<{
+    id: string;
+    orderNumber: string;
+    customerName: string;
+    total: number;
+    paymentLabel: string;
+    kind: "pending" | "unpaid";
+  } | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -118,7 +127,7 @@ export function OrderBuilder({
   const adjustQty = (item: MenuItem, delta: number) => {
     if (delta > 0 && !item.available) return;
     setFormError("");
-    setCreatedOrder(null);
+    setCreatedSummary(null);
     setCart((prev) => {
       const current = prev[item.id];
       const nextQty = (current?.quantity || 0) + delta;
@@ -195,6 +204,40 @@ export function OrderBuilder({
   const confirmAndCreateOrder = () => {
     if (!validateOrderForm()) return;
 
+    if (isUnpaid) {
+      const credit = createCreditOrder({
+        customerName: customerName.trim(),
+        whatsappNumber: whatsappNumber.trim(),
+        items: cartItems,
+        notes: notes.trim() || undefined,
+      });
+
+      setCart({});
+      setSelectedFavouriteId("");
+      setCustomerName("");
+      setWhatsappNumber("");
+      setNotes("");
+      setPaymentMethod("UPI");
+      setIsUnpaid(false);
+      setQuery("");
+      setCreatedSummary({
+        id: credit.id,
+        orderNumber: credit.orderNumber,
+        customerName: credit.customerName,
+        total: credit.total,
+        paymentLabel: "Unpaid Credit",
+        kind: "unpaid",
+      });
+      showToast(`Added to Unpaid Credits #${credit.orderNumber}`, {
+        detail: `${credit.customerName} • ${formatCurrency(
+          credit.total,
+          settings.currencySymbol,
+          true
+        )} (Pay Later)`,
+      });
+      return;
+    }
+
     const order = createPendingOrder({
       customerName: customerName.trim(),
       whatsappNumber: whatsappNumber.trim(),
@@ -209,8 +252,16 @@ export function OrderBuilder({
     setWhatsappNumber("");
     setNotes("");
     setPaymentMethod("UPI");
+    setIsUnpaid(false);
     setQuery("");
-    setCreatedOrder(order);
+    setCreatedSummary({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      customerName: order.customerName,
+      total: order.total,
+      paymentLabel: order.paymentMethod,
+      kind: "pending",
+    });
     showToast(`Order #${order.orderNumber} created`, {
       detail: `${order.customerName} • ${formatCurrency(
         order.total,
@@ -259,30 +310,56 @@ export function OrderBuilder({
         </div>
       )}
 
-      {/* Confirmation Banner after creating order */}
-      {createdOrder && (
+      {/* Confirmation Banner after creating order or unpaid credit */}
+      {createdSummary && (
         <div
-          key={createdOrder.id}
-          className="animate-scene-enter flex flex-col gap-3 rounded-2xl border border-[#10B981]/40 bg-[#E8F6EF] p-4 sm:flex-row sm:items-center sm:justify-between"
+          key={createdSummary.id}
+          className={`animate-scene-enter flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+            createdSummary.kind === "unpaid"
+              ? "border-[#D4802A]/50 bg-[#FFF5E8]"
+              : "border-[#10B981]/40 bg-[#E8F6EF]"
+          }`}
         >
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0B5C45]" />
+            <CheckCircle2
+              className={`mt-0.5 h-5 w-5 shrink-0 ${
+                createdSummary.kind === "unpaid"
+                  ? "text-[#D4802A]"
+                  : "text-[#0B5C45]"
+              }`}
+            />
             <div>
               <p className="text-sm font-extrabold text-[#590505]">
-                Order #{createdOrder.orderNumber} added to Pending Payment
+                {createdSummary.kind === "unpaid"
+                  ? `Credit #${createdSummary.orderNumber} added to Unpaid Credits`
+                  : `Order #${createdSummary.orderNumber} added to Pending Payment`}
               </p>
-              <p className="text-xs text-[#0B5C45]">
-                {createdOrder.customerName} •{" "}
-                {formatCurrency(createdOrder.total, settings.currencySymbol, true)}{" "}
-                ({createdOrder.paymentMethod})
+              <p
+                className={`text-xs ${
+                  createdSummary.kind === "unpaid"
+                    ? "text-[#6E4B43]"
+                    : "text-[#0B5C45]"
+                }`}
+              >
+                {createdSummary.customerName} •{" "}
+                {formatCurrency(
+                  createdSummary.total,
+                  settings.currencySymbol,
+                  true
+                )}{" "}
+                ({createdSummary.paymentLabel})
               </p>
             </div>
           </div>
           <Link
-            href="/orders"
+            href={createdSummary.kind === "unpaid" ? "/credits" : "/orders"}
             className="inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#590505] px-4 py-2 text-xs font-bold text-[#FBE5C8] hover:bg-[#3B0202]"
           >
-            <span>Open Orders & Billing</span>
+            <span>
+              {createdSummary.kind === "unpaid"
+                ? "Open Unpaid Credits"
+                : "Open Orders & Billing"}
+            </span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -638,14 +715,41 @@ export function OrderBuilder({
               />
             </div>
 
-            {/* Payment Method Checkboxes (UPI, Cash, Both) */}
-            <div className="space-y-2">
+            {/* Payment Method Checkboxes (UPI, Cash, Both) + Unpaid Credit Checkbox */}
+            <div className="space-y-2.5">
               <p className="text-xs font-bold text-[#2D0A0A]">Payment Method</p>
-              <PaymentMethodCheckboxes
-                value={paymentMethod}
-                onChange={setPaymentMethod}
-                namePrefix="new-order-payment"
-              />
+              <div className={isUnpaid ? "opacity-45 pointer-events-none" : ""}>
+                <PaymentMethodCheckboxes
+                  value={paymentMethod}
+                  onChange={setPaymentMethod}
+                  namePrefix="new-order-payment"
+                />
+              </div>
+
+              <label
+                htmlFor="new-order-unpaid"
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all select-none ${
+                  isUnpaid
+                    ? "border-[#D4802A] bg-[#FFF5E8] shadow-soft"
+                    : "border-[#E5D1C1] bg-[#FFF9F2] hover:border-[#590505]/40 hover:bg-[#FBEADB]"
+                }`}
+              >
+                <input
+                  id="new-order-unpaid"
+                  type="checkbox"
+                  checked={isUnpaid}
+                  onChange={(e) => setIsUnpaid(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded accent-[#D4802A]"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-extrabold text-[#590505]">
+                    Unpaid (Customer Credit / Pay Later)
+                  </p>
+                  <p className="text-[11px] text-[#6E4B43]">
+                    Saves to Unpaid Credits ledger under this customer&apos;s WhatsApp number so multi-day credits add up automatically.
+                  </p>
+                </div>
+              </label>
             </div>
 
             {formError && (
@@ -658,16 +762,29 @@ export function OrderBuilder({
             )}
 
             <HoldConfirmButton
-              label={`Create Order #${nextOrderNumber}`}
-              holdingLabel={`Creating #${nextOrderNumber}...`}
+              label={
+                isUnpaid
+                  ? `Save Unpaid Credit #${nextOrderNumber}`
+                  : `Create Order #${nextOrderNumber}`
+              }
+              holdingLabel={
+                isUnpaid
+                  ? `Saving Credit #${nextOrderNumber}...`
+                  : `Creating #${nextOrderNumber}...`
+              }
               hintText="Hold"
               onBeforeHold={validateOrderForm}
               onComplete={confirmAndCreateOrder}
               onReleaseEarly={() =>
-                showToast("Hold Create Order briefly to confirm", {
-                  tone: "info",
-                  durationMs: 1700,
-                })
+                showToast(
+                  isUnpaid
+                    ? "Hold briefly to save Unpaid Credit"
+                    : "Hold Create Order briefly to confirm",
+                  {
+                    tone: "info",
+                    durationMs: 1700,
+                  }
+                )
               }
               icon={<ShoppingBag className="h-5 w-5 text-[#D4802A]" />}
               className="w-full min-h-[4.1rem] rounded-2xl px-5 py-4 text-base font-extrabold sm:text-lg"
