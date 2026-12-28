@@ -986,13 +986,13 @@ export default function SettingsPage() {
             type="button"
             onClick={() => {
               resetDemoMenu();
-              setBackupMessage("Starter menu restored.");
-              showToast("Starter menu restored");
+              setBackupMessage("Loaded Chumuk Menu Board categories & 23 items.");
+              showToast("Loaded Chumuk Cafe Menu (6 categories, 23 items)");
             }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FBEADB] px-3.5 py-2 text-xs font-bold text-[#6E4B43] hover:text-[#590505]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>Restore Starter Menu</span>
+            <span>Load Chumuk Board Menu (23 Items)</span>
           </button>
         </div>
         {backupMessage && (

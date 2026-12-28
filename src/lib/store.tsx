@@ -60,12 +60,21 @@ export const DEFAULT_AUTH_PASSWORD = "chumuk@cafe";
 const BROADCAST_CHANNEL_NAME = "chumuk_cafe_sync_v1";
 
 export const DEFAULT_MENU_CATEGORIES: string[] = [
-  "Tea & Coffee",
-  "Snacks",
-  "Chinese",
-  "Counter Staples",
-  "Beverages",
+  "Hot Fries & Chips",
+  "Noodles",
+  "Signature Tea",
+  "Wraps",
+  "Momo",
+  "Burger",
 ];
+
+const LEGACY_STARTER_IDS = new Set([
+  "seed-tea",
+  "seed-cig",
+  "seed-fries",
+  "seed-manchurian",
+  "seed-cold-coffee",
+]);
 
 function normalizeMenuCategoriesList(list?: string[]): string[] {
   if (!Array.isArray(list)) return [];
@@ -131,48 +140,216 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
+  // Hot Fries & Chips
   {
-    id: "seed-tea",
-    name: "Masala Chai",
-    description: "Freshly brewed spiced ginger & cardamom tea.",
-    category: "Tea & Coffee",
-    price: 20,
-    available: true,
-    isFrequent: true,
-  },
-  {
-    id: "seed-cig",
-    name: "Classic Cigarette",
-    description: "Single stick counter staple.",
-    category: "Counter Staples",
-    price: 20,
-    available: true,
-    isFrequent: true,
-  },
-  {
-    id: "seed-fries",
-    name: "Salted French Fries",
-    description: "Crispy golden potato fries with peri-peri dip option.",
-    category: "Snacks",
-    price: 70,
-    available: true,
-    isFrequent: true,
-  },
-  {
-    id: "seed-manchurian",
-    name: "Veg Manchurian",
-    description: "Crispy veg dumplings tossed in spicy garlic soy sauce.",
-    category: "Chinese",
-    price: 120,
+    id: "seed-strips-crispy-hot",
+    name: "Crispy Hot Chicken Strips",
+    description: "Golden crispy spiced chicken strips served hot with dip.",
+    category: "Hot Fries & Chips",
+    price: 129,
     available: true,
     isFrequent: false,
   },
   {
-    id: "seed-cold-coffee",
-    name: "Chumuk Cold Coffee",
-    description: "Thick blended iced coffee with cocoa dust.",
-    category: "Beverages",
-    price: 90,
+    id: "seed-strips-peri-peri",
+    name: "Peri-Peri Chicken Strips",
+    description: "Crispy chicken strips tossed in zesty peri-peri masala.",
+    category: "Hot Fries & Chips",
+    price: 139,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-popcorn-chicken",
+    name: "Chicken Popcorn",
+    description: "Bite-sized crunchy golden chicken popcorn.",
+    category: "Hot Fries & Chips",
+    price: 119,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-popcorn-peri-peri",
+    name: "Peri-Peri Chicken Popcorn",
+    description: "Crunchy chicken popcorn coated in fiery peri-peri spice.",
+    category: "Hot Fries & Chips",
+    price: 129,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-popcorn-korean",
+    name: "Korean Style Chicken Popcorn",
+    description: "Crispy chicken popcorn glazed in sweet-spicy Korean sauce.",
+    category: "Hot Fries & Chips",
+    price: 149,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-fries-salted",
+    name: "French Fries (Salted)",
+    description: "Classic crisp golden potato fries lightly salted.",
+    category: "Hot Fries & Chips",
+    price: 69,
+    available: true,
+    isFrequent: true,
+  },
+  {
+    id: "seed-fries-peri-peri",
+    name: "French Fries (Peri-Peri)",
+    description: "Golden crisp potato fries dusted with tangy peri-peri spice.",
+    category: "Hot Fries & Chips",
+    price: 79,
+    available: true,
+    isFrequent: false,
+  },
+  // Noodles
+  {
+    id: "seed-noodles-veg-hakka",
+    name: "Veg Hakka",
+    description: "Wok-tossed Hakka noodles with crisp bell peppers and cabbage.",
+    category: "Noodles",
+    price: 89,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-noodles-chicken-hakka",
+    name: "Chicken Hakka",
+    description: "Wok-tossed Hakka noodles with tender shredded chicken.",
+    category: "Noodles",
+    price: 129,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-noodles-egg-hakka",
+    name: "Egg Hakka",
+    description: "Street-style wok-tossed Hakka noodles with scrambled egg.",
+    category: "Noodles",
+    price: 99,
+    available: true,
+    isFrequent: false,
+  },
+  // Signature Tea
+  {
+    id: "seed-tea-cutting",
+    name: "Cutting Chai",
+    description: "Strong aromatic cafe cutting chai brewed fresh.",
+    category: "Signature Tea",
+    price: 20,
+    available: true,
+    isFrequent: true,
+  },
+  {
+    id: "seed-tea-masala",
+    name: "Masala Chai",
+    description: "Spiced ginger, clove and cinnamon masala tea.",
+    category: "Signature Tea",
+    price: 30,
+    available: true,
+    isFrequent: true,
+  },
+  {
+    id: "seed-tea-elaichi",
+    name: "Elaichi Chai",
+    description: "Fragrant green cardamom brewed signature tea.",
+    category: "Signature Tea",
+    price: 30,
+    available: true,
+    isFrequent: false,
+  },
+  // Wraps
+  {
+    id: "seed-wrap-chicken-tikka",
+    name: "Chicken Tikka Masala Wrap",
+    description: "Grilled wrap stuffed with smoky chicken tikka masala and veggies.",
+    category: "Wraps",
+    price: 129,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-wrap-mexican-veg",
+    name: "Mexican Fiesta Wrap Veg",
+    description: "Loaded veg wrap with sweet corn, beans and zesty salsa.",
+    category: "Wraps",
+    price: 99,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-wrap-cheesy-veg",
+    name: "Cheesy Veg Crunch Wrap",
+    description: "Crispy grilled veg wrap oozing with melted cheese.",
+    category: "Wraps",
+    price: 109,
+    available: true,
+    isFrequent: false,
+  },
+  // Momo
+  {
+    id: "seed-momo-veg",
+    name: "Veg Momo 6pc",
+    description: "6 pieces of freshly steamed vegetable momos with red chutney.",
+    category: "Momo",
+    price: 49,
+    available: true,
+    isFrequent: true,
+  },
+  {
+    id: "seed-momo-chicken",
+    name: "Chicken Momo 6pc",
+    description: "6 pieces of juicy steamed chicken momos with red chutney.",
+    category: "Momo",
+    price: 69,
+    available: true,
+    isFrequent: true,
+  },
+  {
+    id: "seed-momo-fried",
+    name: "Fried Momo",
+    description: "Golden crispy pan-fried momos served with spicy dip.",
+    category: "Momo",
+    price: 89,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-momo-honey-chilli",
+    name: "Honey Chilli Momo",
+    description: "Crispy momos tossed in glossy honey chilli garlic glaze.",
+    category: "Momo",
+    price: 99,
+    available: true,
+    isFrequent: false,
+  },
+  // Burger
+  {
+    id: "seed-burger-veg",
+    name: "Veg Burger",
+    description: "Toasted sesame bun burger with crispy herb veg patty and cheese.",
+    category: "Burger",
+    price: 49,
+    available: true,
+    isFrequent: true,
+  },
+  {
+    id: "seed-burger-chicken",
+    name: "Chicken Burger",
+    description: "Crispy golden chicken patty burger with cheddar and lettuce.",
+    category: "Burger",
+    price: 69,
+    available: true,
+    isFrequent: false,
+  },
+  {
+    id: "seed-burger-mac-cheese",
+    name: "Mac & Cheese Burger",
+    description: "Loaded gourmet burger topped with creamy molten mac and cheese.",
+    category: "Burger",
+    price: 89,
     available: true,
     isFrequent: false,
   },
@@ -340,13 +517,24 @@ function loadClientSnapshot(): PersistedSnapshot {
     authUser = "";
   }
 
-  if (!initialized && loadedMenu.length === 0) {
+  const isUntouchedLegacyDemo =
+    loadedMenu.length > 0 &&
+    loadedMenu.every((m) => LEGACY_STARTER_IDS.has(m.id));
+
+  if ((!initialized && loadedMenu.length === 0) || isUntouchedLegacyDemo) {
     const now = new Date().toISOString();
     loadedMenu = STARTER_MENU_ITEMS.map((item) => ({
       ...item,
       createdAt: now,
       updatedAt: now,
     }));
+    if (isUntouchedLegacyDemo) {
+      loadedSettings.menuCategories = DEFAULT_MENU_CATEGORIES;
+      window.localStorage.setItem(
+        STORAGE_KEYS.SETTINGS,
+        JSON.stringify(loadedSettings)
+      );
+    }
     window.localStorage.setItem(STORAGE_KEYS.MENU, JSON.stringify(loadedMenu));
     window.localStorage.setItem(STORAGE_KEYS.INITIALIZED, "true");
   } else if (!initialized) {
@@ -2753,17 +2941,47 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoMenu = useCallback(() => {
     const now = new Date().toISOString();
+    const starterIdSet = new Set(STARTER_MENU_ITEMS.map((s) => s.id));
     const seeded: MenuItem[] = STARTER_MENU_ITEMS.map((item) => ({
       ...item,
       createdAt: now,
       updatedAt: now,
       deleted: false,
     }));
-    updateStoreState((curr) => ({
-      ...curr,
-      allMenuItems: seeded,
-    }));
-    void pushMenuItemsUp(seeded);
+    const legacyTombstones: MenuItem[] = [];
+    let updatedSettings!: AppSettings;
+
+    updateStoreState((curr) => {
+      for (const existing of curr.allMenuItems) {
+        if (
+          !existing.deleted &&
+          existing.id.startsWith("seed-") &&
+          !starterIdSet.has(existing.id)
+        ) {
+          legacyTombstones.push({ ...existing, deleted: true, updatedAt: now });
+        }
+      }
+      const nextCategories = normalizeMenuCategoriesList([
+        ...DEFAULT_MENU_CATEGORIES,
+        ...(curr.settings.menuCategories || []).filter(
+          (c) => !["Tea & Coffee", "Counter Staples"].includes(c)
+        ),
+      ]);
+      updatedSettings = {
+        ...curr.settings,
+        menuCategories: nextCategories,
+        configUpdatedAt: now,
+      };
+      return {
+        ...curr,
+        settings: updatedSettings,
+        allMenuItems: [...seeded, ...legacyTombstones],
+      };
+    });
+    void pushMenuItemsUp([...seeded, ...legacyTombstones]);
+    if (updatedSettings.googleScriptUrl.trim()) {
+      void syncSettingsToSheet(updatedSettings.googleScriptUrl, updatedSettings);
+    }
   }, [pushMenuItemsUp]);
 
   const exportBackupData = useCallback(() => {

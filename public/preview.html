@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Chumuk Cafe — Digital E-Bill &amp; Order Receipt</title>
+    <title>Chumuk Cafe — Food • Mood • More</title>
 
     <!-- Open Graph / WhatsApp Link Preview Tags -->
     <meta property="og:type" content="website" />
@@ -11,7 +11,7 @@
     <meta property="og:title" content="Chumuk Cafe" />
     <meta
       property="og:description"
-      content="View your digital GST e-bill, itemized order breakdown, and follow or rate Chumuk Cafe."
+      content="Explore Chumuk Cafe's signature menu, digital GST e-bill, and cafe specialties — Food • Mood • More."
     />
     <meta
       property="og:image"
@@ -35,7 +35,7 @@
     <meta name="twitter:title" content="Chumuk Cafe" />
     <meta
       name="twitter:description"
-      content="View your digital GST e-bill, itemized order breakdown, and follow or rate Chumuk Cafe."
+      content="Explore Chumuk Cafe's signature menu, digital GST e-bill, and cafe specialties — Food • Mood • More."
     />
     <meta
       name="twitter:image"
@@ -43,117 +43,905 @@
     />
 
     <link rel="icon" type="image/png" href="./logo.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lobster&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
     <style>
+      :root {
+        --bg-main: #fbeadb;
+        --bg-card: #fff9f2;
+        --primary: #590505;
+        --primary-dark: #3b0202;
+        --accent: #d4802a;
+        --border-subtle: #e5d1c1;
+        --text-on-dark: #fbe5c8;
+        --ink: #2d0a0a;
+        --ink-muted: #6e4b43;
+      }
+
       * {
         box-sizing: border-box;
       }
+
+      html,
       body {
         margin: 0;
+        padding: 0;
         min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
-        background: #fbeadb;
-        color: #2d0a0a;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-          sans-serif;
+        background: var(--bg-main);
+        color: var(--ink);
+        font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+        -webkit-tap-highlight-color: transparent;
       }
-      .card {
+
+      .page {
         width: 100%;
-        max-width: 420px;
-        background: #fff9f2;
-        border: 1px solid #e5d1c1;
-        border-radius: 24px;
+        max-width: 940px;
+        margin: 0 auto;
+        padding: 18px 14px 44px;
+      }
+
+      @media (min-width: 640px) {
+        .page {
+          padding: 28px 24px 56px;
+        }
+      }
+
+      /* Top Hero Banner with Signature Brush-Reveal "Chumuk" Animation */
+      .hero-banner {
+        position: relative;
         overflow: hidden;
-        box-shadow: 0 12px 28px -14px rgba(59, 2, 2, 0.35);
+        border-radius: 26px;
+        border: 1px solid var(--primary);
+        background:
+          radial-gradient(
+            circle at 18% 12%,
+            rgba(212, 128, 42, 0.22),
+            transparent 48%
+          ),
+          radial-gradient(
+            circle at 86% 88%,
+            rgba(212, 128, 42, 0.16),
+            transparent 44%
+          ),
+          var(--primary-dark);
+        color: var(--text-on-dark);
+        padding: 26px 20px 24px;
         text-align: center;
+        box-shadow: 0 18px 38px -18px rgba(59, 2, 2, 0.58);
       }
-      .banner {
-        background: #3b0202;
-        color: #fbe5c8;
-        padding: 28px 20px 24px;
+
+      @media (min-width: 640px) {
+        .hero-banner {
+          padding: 34px 32px 30px;
+        }
       }
-      .logo {
-        width: 88px;
-        height: 88px;
+
+      .brand-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
         border-radius: 9999px;
-        border: 2px solid #d4802a;
+        border: 1px solid rgba(212, 128, 42, 0.45);
+        background: rgba(89, 5, 5, 0.92);
+        padding: 5px 14px 5px 6px;
+        box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.35);
+      }
+
+      .brand-pill img {
+        width: 30px;
+        height: 30px;
+        border-radius: 9999px;
+        border: 1.5px solid rgba(212, 128, 42, 0.8);
         object-fit: cover;
-        background: #fbeadb;
+        background: var(--bg-main);
       }
-      .title {
-        margin: 12px 0 4px;
-        font-size: 24px;
-        font-weight: 800;
-        letter-spacing: -0.02em;
+
+      .brand-pill span {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-on-dark);
       }
-      .subtitle {
-        margin: 0;
+
+      .wordmark-wrap {
+        margin: 14px auto 4px;
+        width: 100%;
+        max-width: 260px;
+      }
+
+      @media (min-width: 640px) {
+        .wordmark-wrap {
+          max-width: 320px;
+        }
+      }
+
+      .wordmark-svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+        animation: loop-canvas-fade 4.2s ease-in-out infinite;
+      }
+
+      .brush-text {
+        font-family: "Lobster", cursive;
+        font-size: 92px;
+      }
+
+      .animate-loop-finish {
+        animation: loop-fill-finish 4.2s ease-in-out infinite;
+      }
+
+      .animate-loop-brush-0 {
+        stroke-dasharray: 1.05;
+        animation: loop-brush-0 4.2s cubic-bezier(0.38, 0, 0.22, 1) infinite;
+      }
+      .animate-loop-brush-1 {
+        stroke-dasharray: 1.05;
+        animation: loop-brush-1 4.2s cubic-bezier(0.38, 0, 0.22, 1) infinite;
+      }
+      .animate-loop-brush-2 {
+        stroke-dasharray: 1.05;
+        animation: loop-brush-2 4.2s cubic-bezier(0.38, 0, 0.22, 1) infinite;
+      }
+      .animate-loop-brush-3 {
+        stroke-dasharray: 1.05;
+        animation: loop-brush-3 4.2s cubic-bezier(0.38, 0, 0.22, 1) infinite;
+      }
+      .animate-loop-brush-4 {
+        stroke-dasharray: 1.05;
+        animation: loop-brush-4 4.2s cubic-bezier(0.38, 0, 0.22, 1) infinite;
+      }
+      .animate-loop-brush-5 {
+        stroke-dasharray: 1.05;
+        animation: loop-brush-5 4.2s cubic-bezier(0.38, 0, 0.22, 1) infinite;
+      }
+
+      @keyframes loop-fill-finish {
+        0%,
+        48% {
+          opacity: 0;
+        }
+        58%,
+        82% {
+          opacity: 1;
+        }
+        92%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      @keyframes loop-canvas-fade {
+        0%,
+        82% {
+          opacity: 1;
+        }
+        91%,
+        96% {
+          opacity: 0;
+        }
+        100% {
+          opacity: 1;
+        }
+      }
+
+      @keyframes loop-brush-0 {
+        0% {
+          stroke-dashoffset: 1.05;
+        }
+        14%,
+        92% {
+          stroke-dashoffset: 0;
+        }
+        100% {
+          stroke-dashoffset: 1.05;
+        }
+      }
+      @keyframes loop-brush-1 {
+        0%,
+        8% {
+          stroke-dashoffset: 1.05;
+        }
+        22%,
+        92% {
+          stroke-dashoffset: 0;
+        }
+        100% {
+          stroke-dashoffset: 1.05;
+        }
+      }
+      @keyframes loop-brush-2 {
+        0%,
+        16% {
+          stroke-dashoffset: 1.05;
+        }
+        29%,
+        92% {
+          stroke-dashoffset: 0;
+        }
+        100% {
+          stroke-dashoffset: 1.05;
+        }
+      }
+      @keyframes loop-brush-3 {
+        0%,
+        24% {
+          stroke-dashoffset: 1.05;
+        }
+        38%,
+        92% {
+          stroke-dashoffset: 0;
+        }
+        100% {
+          stroke-dashoffset: 1.05;
+        }
+      }
+      @keyframes loop-brush-4 {
+        0%,
+        33% {
+          stroke-dashoffset: 1.05;
+        }
+        46%,
+        92% {
+          stroke-dashoffset: 0;
+        }
+        100% {
+          stroke-dashoffset: 1.05;
+        }
+      }
+      @keyframes loop-brush-5 {
+        0%,
+        41% {
+          stroke-dashoffset: 1.05;
+        }
+        55%,
+        92% {
+          stroke-dashoffset: 0;
+        }
+        100% {
+          stroke-dashoffset: 1.05;
+        }
+      }
+
+      .hero-tagline {
+        margin: 4px 0 0;
         font-size: 13px;
-        color: #d4802a;
-        font-weight: 700;
+        font-weight: 600;
+        color: rgba(251, 229, 200, 0.86);
+        letter-spacing: 0.02em;
       }
-      .body {
-        padding: 22px 20px 24px;
+
+      /* Categorized Tabs Navigation */
+      .tabs-section {
+        margin-top: 20px;
       }
-      .desc {
-        margin: 0 0 18px;
-        font-size: 14px;
-        line-height: 1.5;
-        color: #6e4b43;
+
+      .section-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+        padding: 0 2px;
       }
-      .btn {
-        display: inline-block;
-        padding: 12px 20px;
-        border-radius: 12px;
-        background: #590505;
-        color: #fbe5c8;
-        text-decoration: none;
-        font-size: 14px;
-        font-weight: 700;
+
+      .section-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 800;
+        color: var(--primary);
+        letter-spacing: -0.01em;
       }
-      .btn:hover {
-        background: #3b0202;
-      }
-      .footer {
-        margin-top: 16px;
+
+      .section-meta {
         font-size: 12px;
         font-weight: 700;
-        color: #590505;
+        color: var(--ink-muted);
+        white-space: nowrap;
+      }
+
+      .tabs-bar {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 4px 2px 8px;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+      }
+
+      .tabs-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      @media (min-width: 640px) {
+        .tabs-bar {
+          flex-wrap: wrap;
+          overflow-x: visible;
+        }
+      }
+
+      .tab-btn {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-card);
+        color: var(--ink-muted);
+        border-radius: 9999px;
+        padding: 9px 15px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 2px 8px -4px rgba(59, 2, 2, 0.14);
+        transition: background-color 0.18s ease, color 0.18s ease,
+          border-color 0.18s ease, transform 0.12s ease;
+      }
+
+      .tab-btn:hover {
+        border-color: rgba(89, 5, 5, 0.45);
+        color: var(--primary);
+      }
+
+      .tab-btn:active {
+        transform: scale(0.97);
+      }
+
+      .tab-btn.is-active {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: var(--text-on-dark);
+        box-shadow: 0 10px 20px -10px rgba(89, 5, 5, 0.55);
+      }
+
+      .tab-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 800;
+        background: rgba(212, 128, 42, 0.18);
+        color: var(--primary);
+      }
+
+      .tab-btn.is-active .tab-count {
+        background: rgba(212, 128, 42, 0.28);
+        color: var(--text-on-dark);
+      }
+
+      /* Non-Expandable Square Visual Cards with Grey Box Preview Slot */
+      .menu-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 10px;
+        animation: panel-rise 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+
+      @media (min-width: 640px) {
+        .menu-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 16px;
+        }
+      }
+
+      @keyframes panel-rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      .food-card {
+        position: relative;
+        aspect-ratio: 1 / 1;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border-radius: 20px;
+        border: 1px solid var(--border-subtle);
+        background: var(--bg-card);
+        box-shadow: 0 8px 20px -12px rgba(59, 2, 2, 0.22);
+        user-select: none;
+        pointer-events: none;
+      }
+
+      .food-grey-box {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        width: 100%;
+        background: linear-gradient(155deg, #e5e7eb 0%, #d1d5db 100%);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .food-price {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        z-index: 2;
+        border-radius: 9999px;
+        border: 1px solid rgba(251, 229, 200, 0.35);
+        background: var(--primary);
+        padding: 4px 10px;
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--text-on-dark);
+        font-variant-numeric: tabular-nums;
+        box-shadow: 0 4px 10px -3px rgba(59, 2, 2, 0.35);
+      }
+
+      @media (min-width: 640px) {
+        .food-price {
+          top: 12px;
+          right: 12px;
+          padding: 5px 12px;
+          font-size: 14px;
+        }
+      }
+
+      .food-info {
+        flex: 0 0 auto;
+        padding: 10px 12px 11px;
+        background: var(--bg-card);
+      }
+
+      @media (min-width: 640px) {
+        .food-info {
+          padding: 12px 14px 13px;
+        }
+      }
+
+      .food-title {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.25;
+        font-weight: 800;
+        color: var(--ink);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      @media (min-width: 640px) {
+        .food-title {
+          font-size: 15px;
+        }
+      }
+
+      .ebill-banner {
+        margin-top: 22px;
+        text-align: center;
+      }
+
+      .btn-ebill {
+        display: inline-block;
+        padding: 11px 20px;
+        border-radius: 12px;
+        background: var(--primary);
+        color: var(--text-on-dark);
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 700;
+        box-shadow: 0 8px 18px -10px rgba(59, 2, 2, 0.5);
+      }
+
+      .footer {
+        margin-top: 28px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-subtle);
+        text-align: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .wordmark-svg,
+        .animate-loop-finish,
+        .animate-loop-brush-0,
+        .animate-loop-brush-1,
+        .animate-loop-brush-2,
+        .animate-loop-brush-3,
+        .animate-loop-brush-4,
+        .animate-loop-brush-5,
+        .menu-grid {
+          animation: none !important;
+        }
+        .animate-loop-finish {
+          opacity: 1 !important;
+        }
       }
     </style>
   </head>
   <body>
-    <main class="card">
-      <div class="banner">
-        <img src="./logo.png" alt="Chumuk Cafe Logo" class="logo" />
-        <h1 class="title">Chumuk Cafe</h1>
-        <p class="subtitle">Official Digital E-Bill Portal</p>
+    <main class="page">
+      <!-- Top Hero Banner with Continuous Chumuk Brush-Reveal Animation -->
+      <header class="hero-banner">
+        <div class="brand-pill">
+          <img src="./logo.png" alt="Chumuk Cafe Logo" />
+          <span>Chumuk Cafe • Food • Mood • More</span>
+        </div>
+
+        <div class="wordmark-wrap">
+          <svg
+            viewBox="0 0 460 142"
+            class="wordmark-svg"
+            role="img"
+            aria-label="Chumuk"
+          >
+            <defs>
+              <mask id="chumuk-preview-amber">
+                <rect width="460" height="142" fill="black" />
+                <path
+                  d="M 146 38 C 110 20, 72 44, 74 82 C 76 112, 118 114, 150 92"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-0"
+                />
+                <path
+                  d="M 156 24 L 142 108 M 148 72 C 162 50, 188 52, 188 76 L 184 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-1"
+                />
+                <path
+                  d="M 198 56 L 194 94 C 194 110, 224 110, 234 90 L 238 56 L 234 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-2"
+                />
+                <path
+                  d="M 248 56 L 244 106 M 248 68 C 260 50, 282 52, 282 76 L 278 106 M 282 68 C 294 50, 316 52, 316 76 L 312 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-3"
+                />
+                <path
+                  d="M 326 56 L 320 94 C 320 110, 348 110, 358 90 L 362 56 L 358 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-4"
+                />
+                <path
+                  d="M 378 24 L 368 108 M 404 56 L 372 84 L 404 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-5"
+                />
+              </mask>
+
+              <mask id="chumuk-preview-cream">
+                <rect width="460" height="142" fill="black" />
+                <path
+                  d="M 146 38 C 110 20, 72 44, 74 82 C 76 112, 118 114, 150 92"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-0"
+                  style="animation-delay: 120ms"
+                />
+                <path
+                  d="M 156 24 L 142 108 M 148 72 C 162 50, 188 52, 188 76 L 184 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-1"
+                  style="animation-delay: 120ms"
+                />
+                <path
+                  d="M 198 56 L 194 94 C 194 110, 224 110, 234 90 L 238 56 L 234 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-2"
+                  style="animation-delay: 120ms"
+                />
+                <path
+                  d="M 248 56 L 244 106 M 248 68 C 260 50, 282 52, 282 76 L 278 106 M 282 68 C 294 50, 316 52, 316 76 L 312 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-3"
+                  style="animation-delay: 120ms"
+                />
+                <path
+                  d="M 326 56 L 320 94 C 320 110, 348 110, 358 90 L 362 56 L 358 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-4"
+                  style="animation-delay: 120ms"
+                />
+                <path
+                  d="M 378 24 L 368 108 M 404 56 L 372 84 L 404 106"
+                  pathLength="1"
+                  fill="none"
+                  stroke="white"
+                  stroke-width="48"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="animate-loop-brush-5"
+                  style="animation-delay: 120ms"
+                />
+              </mask>
+            </defs>
+
+            <text
+              x="230"
+              y="102"
+              text-anchor="middle"
+              class="brush-text"
+              fill="#d4802a"
+              mask="url(#chumuk-preview-amber)"
+            >
+              Chumuk
+            </text>
+
+            <text
+              x="230"
+              y="102"
+              text-anchor="middle"
+              class="brush-text"
+              fill="#fbe5c8"
+              mask="url(#chumuk-preview-cream)"
+            >
+              Chumuk
+            </text>
+
+            <text
+              x="230"
+              y="102"
+              text-anchor="middle"
+              class="brush-text animate-loop-finish"
+              fill="#fbe5c8"
+            >
+              Chumuk
+            </text>
+          </svg>
+        </div>
+
+        <p class="hero-tagline">Good Food • Good Mood • Freshly Served</p>
+      </header>
+
+      <!-- Categorized Visual Menu -->
+      <section class="tabs-section" aria-label="Chumuk Cafe Menu">
+        <div class="section-header">
+          <h1 class="section-title">Explore Our Menu</h1>
+          <span id="active-cat-count" class="section-meta">6 Categories</span>
+        </div>
+
+        <div
+          id="category-tabs"
+          class="tabs-bar"
+          role="tablist"
+          aria-label="Menu Categories"
+        ></div>
+
+        <div id="menu-grid" class="menu-grid" role="tabpanel"></div>
+      </section>
+
+      <div id="ebill-banner" class="ebill-banner" hidden>
+        <a id="open-ebill-link" href="./" class="btn-ebill">View E-Bill</a>
       </div>
-      <div class="body">
-        <p class="desc">
-          View your digital GST e-bill, itemized order breakdown, and follow or rate Chumuk Cafe.
-        </p>
-        <a
-          id="open-app-link"
-          href="https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/"
-          class="btn"
-        >
-          Open Chumuk Cafe
-        </a>
-        <p class="footer">☕ Made By Runaal For Chumuk</p>
-      </div>
+
+      <footer class="footer">&#9749; Made By Runaal For Chumuk</footer>
     </main>
+
     <script>
       (function () {
+        var MENU_CATALOG = [
+          {
+            id: "hot-fries-chips",
+            label: "Hot Fries & Chips",
+            items: [
+              { name: "Crispy Hot Chicken Strips", price: "₹129" },
+              { name: "Peri-Peri Chicken Strips", price: "₹139" },
+              { name: "Chicken Popcorn", price: "₹119" },
+              { name: "Peri-Peri Chicken Popcorn", price: "₹129" },
+              { name: "Korean Style Chicken Popcorn", price: "₹149" },
+              { name: "French Fries (Salted)", price: "₹69" },
+              { name: "French Fries (Peri-Peri)", price: "₹79" },
+            ],
+          },
+          {
+            id: "noodles",
+            label: "Noodles",
+            items: [
+              { name: "Veg Hakka", price: "₹89" },
+              { name: "Chicken Hakka", price: "₹129" },
+              { name: "Egg Hakka", price: "₹99" },
+            ],
+          },
+          {
+            id: "signature-tea",
+            label: "Signature Tea",
+            items: [
+              { name: "Cutting Chai", price: "₹20" },
+              { name: "Masala Chai", price: "₹30" },
+              { name: "Elaichi Chai", price: "₹30" },
+            ],
+          },
+          {
+            id: "wraps",
+            label: "Wraps",
+            items: [
+              { name: "Chicken Tikka Masala Wrap", price: "₹129" },
+              { name: "Mexican Fiesta Wrap Veg", price: "₹99" },
+              { name: "Cheesy Veg Crunch Wrap", price: "₹109" },
+            ],
+          },
+          {
+            id: "momo",
+            label: "Momo",
+            items: [
+              { name: "Veg Momo 6pc", price: "₹49" },
+              { name: "Chicken Momo 6pc", price: "₹69" },
+              { name: "Fried Momo", price: "₹89" },
+              { name: "Honey Chilli Momo", price: "₹99" },
+            ],
+          },
+          {
+            id: "burger",
+            label: "Burger",
+            items: [
+              { name: "Veg Burger", price: "₹49" },
+              { name: "Chicken Burger", price: "₹69" },
+              { name: "Mac & Cheese Burger", price: "₹89" },
+            ],
+          },
+        ];
+
+        var tabsEl = document.getElementById("category-tabs");
+        var gridEl = document.getElementById("menu-grid");
+        var countEl = document.getElementById("active-cat-count");
+        var activeId = MENU_CATALOG[0].id;
+
+        function renderTabs() {
+          tabsEl.innerHTML = "";
+          MENU_CATALOG.forEach(function (cat) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.role = "tab";
+            btn.setAttribute(
+              "aria-selected",
+              cat.id === activeId ? "true" : "false"
+            );
+            btn.className = "tab-btn" + (cat.id === activeId ? " is-active" : "");
+
+            var labelSpan = document.createElement("span");
+            labelSpan.textContent = cat.label;
+
+            var countSpan = document.createElement("span");
+            countSpan.className = "tab-count";
+            countSpan.textContent = String(cat.items.length);
+
+            btn.appendChild(labelSpan);
+            btn.appendChild(countSpan);
+
+            btn.addEventListener("click", function () {
+              if (activeId === cat.id) return;
+              activeId = cat.id;
+              renderTabs();
+              renderGrid();
+            });
+
+            tabsEl.appendChild(btn);
+          });
+        }
+
+        function renderGrid() {
+          var category =
+            MENU_CATALOG.find(function (c) {
+              return c.id === activeId;
+            }) || MENU_CATALOG[0];
+
+          if (countEl) {
+            countEl.textContent =
+              category.label + " • " + category.items.length + " items";
+          }
+
+          gridEl.style.animation = "none";
+          void gridEl.offsetWidth;
+          gridEl.style.animation = "";
+          gridEl.innerHTML = "";
+
+          category.items.forEach(function (item) {
+            var card = document.createElement("article");
+            card.className = "food-card";
+
+            var greyBox = document.createElement("div");
+            greyBox.className = "food-grey-box";
+            greyBox.setAttribute("aria-hidden", "true");
+
+            var price = document.createElement("span");
+            price.className = "food-price";
+            price.textContent = item.price;
+
+            var info = document.createElement("div");
+            info.className = "food-info";
+
+            var title = document.createElement("h2");
+            title.className = "food-title";
+            title.textContent = item.name;
+
+            info.appendChild(title);
+            card.appendChild(greyBox);
+            card.appendChild(price);
+            card.appendChild(info);
+            gridEl.appendChild(card);
+          });
+        }
+
+        renderTabs();
+        renderGrid();
+
         var params = new URLSearchParams(window.location.search);
         var orderId = params.get("id");
         if (orderId) {
-          var link = document.getElementById("open-app-link");
-          if (link) {
+          var banner = document.getElementById("ebill-banner");
+          var link = document.getElementById("open-ebill-link");
+          if (banner && link) {
             link.href = "./invoice/" + encodeURIComponent(orderId) + "/";
-            link.textContent = "View E-Bill #" + orderId;
+            link.textContent = "View Your Digital E-Bill #" + orderId;
+            banner.hidden = false;
           }
         }
       })();
