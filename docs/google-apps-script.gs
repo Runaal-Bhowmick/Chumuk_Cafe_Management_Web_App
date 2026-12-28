@@ -943,27 +943,48 @@ function rolloverIfNeeded_(clientBusinessDate) {
 
 function getNextOrderSequence_(cfg) {
   var seq = parseInt(cfg.nextOrderSequence || "1", 10) || 1;
+  var overrideIso = cfg.orderSequenceUpdatedAt
+    ? normalizeIsoString_(cfg.orderSequenceUpdatedAt)
+    : "";
+  var overrideCutoffMs = 0;
+  if (overrideIso) {
+    var ovMs = Date.parse(overrideIso);
+    if (!isNaN(ovMs)) {
+      overrideCutoffMs = (Math.floor(ovMs / 60000) + 1) * 60000;
+    }
+  }
+  var isAfterOverride = function (tsVal) {
+    if (!overrideCutoffMs) return true;
+    var iso = normalizeIsoString_(tsVal);
+    if (!iso) return false;
+    var ms = Date.parse(iso);
+    return !isNaN(ms) && ms >= overrideCutoffMs;
+  };
+
   var salesSheet = getOrCreateSheet_(SHEETS.SALES, SALES_HEADERS);
   if (salesSheet.getLastRow() > 1) {
-    var nums = salesSheet.getRange(2, 2, salesSheet.getLastRow() - 1, 1).getValues();
-    for (var i = 0; i < nums.length; i++) {
-      var parsed = extractSequenceNumber_(nums[i][0]);
+    var salesVals = salesSheet.getRange(2, 1, salesSheet.getLastRow() - 1, 2).getValues();
+    for (var i = 0; i < salesVals.length; i++) {
+      if (!isAfterOverride(salesVals[i][0])) continue;
+      var parsed = extractSequenceNumber_(salesVals[i][1]);
       if (parsed >= seq) seq = parsed + 1;
     }
   }
   var liveSheet = getOrCreateSheet_(SHEETS.LIVE_ORDERS, LIVE_ORDER_HEADERS);
   if (liveSheet.getLastRow() > 1) {
-    var seqs = liveSheet.getRange(2, 4, liveSheet.getLastRow() - 1, 1).getValues();
-    for (var j = 0; j < seqs.length; j++) {
-      var liveSeq = Number(seqs[j][0] || 0);
+    var liveVals = liveSheet.getRange(2, 1, liveSheet.getLastRow() - 1, LIVE_ORDER_HEADERS.length).getValues();
+    for (var j = 0; j < liveVals.length; j++) {
+      if (!isAfterOverride(liveVals[j][13])) continue;
+      var liveSeq = Number(liveVals[j][3] || 0);
       if (liveSeq >= seq) seq = liveSeq + 1;
     }
   }
   var creditSheet = getOrCreateSheet_(SHEETS.CREDITS, CREDIT_HEADERS);
   if (creditSheet.getLastRow() > 1) {
-    var creditSeqs = creditSheet.getRange(2, 4, creditSheet.getLastRow() - 1, 1).getValues();
-    for (var k = 0; k < creditSeqs.length; k++) {
-      var cSeq = Number(creditSeqs[k][0] || 0);
+    var creditVals = creditSheet.getRange(2, 1, creditSheet.getLastRow() - 1, CREDIT_HEADERS.length).getValues();
+    for (var k = 0; k < creditVals.length; k++) {
+      if (!isAfterOverride(creditVals[k][11])) continue;
+      var cSeq = Number(creditVals[k][3] || 0);
       if (cSeq >= seq) seq = cSeq + 1;
     }
   }
@@ -1203,7 +1224,7 @@ function upsertLiveOrder_(order, businessDate) {
     for (var i = 0; i < rows.length; i++) {
       var curr = rowToLiveOrder_(rows[i]);
       if (!curr.id) continue;
-      if (curr.id === reqOrderNum || curr.id === savedOrder.id || (reqSeq > 0 && curr.orderSequence === reqSeq)) {
+      if (curr.id === reqOrderNum || curr.id === savedOrder.id) {
         matchRowIndex = i + 2;
         existingOrder = curr;
       } else if (curr.orderNumber === reqOrderNum) {
@@ -2003,6 +2024,7 @@ function buildSyncPayload_(businessDate) {
       authPassword: cfg.authPassword !== undefined ? cfg.authPassword : undefined,
       lastClearedOrdersAt: cfg.lastClearedOrdersAt || undefined,
       lastResetWorkbookAt: cfg.lastResetWorkbookAt || undefined,
+      orderSequenceUpdatedAt: cfg.orderSequenceUpdatedAt || undefined,
       menuCategories: parsedCategories,
       nextOrderSequence: nextSeq,
       configUpdatedAt: cfg.configUpdatedAt || undefined,
@@ -2057,6 +2079,22 @@ function doPost(e) {
       return jsonResponse_({ ok: true, favouriteCustomers: readAllFavouriteCustomers_() });
     }
 
+    if (action === "set_order_sequence") {
+      var reqNextSeq = Math.max(1, Math.floor(Number(body.nextOrderSequence) || 1));
+      var seqTs = String(body.orderSequenceUpdatedAt || new Date().toISOString());
+      writeConfigMap_({
+        nextOrderSequence: String(reqNextSeq),
+        orderSequenceUpdatedAt: seqTs,
+        configUpdatedAt: seqTs,
+      });
+      return jsonResponse_({
+        ok: true,
+        syncVersion: 14,
+        nextOrderSequence: reqNextSeq,
+        orderSequenceUpdatedAt: seqTs,
+      });
+    }
+
     if (action === "save_settings") {
       var cfg = readConfigMap_();
       var incomingCfg = body.settings || {};
@@ -2107,11 +2145,22 @@ function doPost(e) {
         if (Array.isArray(incomingCfg.menuCategories)) {
           updates.menuCategories = JSON.stringify(incomingCfg.menuCategories);
         }
-        if (incomingCfg.nextOrderSequence !== undefined) {
-          var currentNext = getNextOrderSequence_(cfg);
-          updates.nextOrderSequence = Math.max(currentNext, Number(incomingCfg.nextOrderSequence) || 1);
-        }
         updates.configUpdatedAt = incomingCfg.configUpdatedAt || new Date().toISOString();
+      }
+      if (incomingCfg.nextOrderSequence !== undefined) {
+        var manualSeq = Math.max(1, Math.floor(Number(incomingCfg.nextOrderSequence) || 1));
+        var inSeqTs = String(incomingCfg.orderSequenceUpdatedAt || incomingCfg.configUpdatedAt || new Date().toISOString());
+        if (
+          Boolean(incomingCfg.forceOrderSequence) ||
+          !cfg.orderSequenceUpdatedAt ||
+          inSeqTs >= cfg.orderSequenceUpdatedAt
+        ) {
+          updates.nextOrderSequence = String(manualSeq);
+          updates.orderSequenceUpdatedAt = inSeqTs;
+          if (!updates.configUpdatedAt) updates.configUpdatedAt = inSeqTs;
+        }
+      }
+      if (Object.keys(updates).length > 0) {
         writeConfigMap_(updates);
       }
       return jsonResponse_({ ok: true });

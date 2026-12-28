@@ -18,6 +18,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { ThemeToggleButton } from "./ThemeToggleButton";
 import { withBasePath } from "@/lib/basePath";
 import { useCafeStore } from "@/lib/store";
 import { BusinessToggleButton } from "./BusinessStatusControls";
@@ -219,19 +220,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
-          {/* Right: Permanent Home Button */}
-          <Link
-            href="/"
-            aria-label="Go to Home"
-            className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] border px-3 text-sm font-bold transition-colors active:scale-[0.98] ${
-              pathname === "/"
-                ? "border-[#590505] bg-[#590505] text-[#FBE5C8]"
-                : "border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] hover:border-[#590505]/40 hover:bg-[#FBEADB]"
-            }`}
-          >
-            <Home className="h-4 w-4" />
-            <span className="hidden sm:inline">Home</span>
-          </Link>
+          {/* Right: Dark / Light Mode Circular Toggle */}
+          <ThemeToggleButton />
         </div>
       </header>
 

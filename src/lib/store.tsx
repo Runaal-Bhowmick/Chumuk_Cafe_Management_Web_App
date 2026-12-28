@@ -21,6 +21,7 @@ import {
   isSameLocalDay,
   msUntilNextMidnight,
   normalizeWhatsAppNumber,
+  parseSheetTimestamp,
   parseSheetTimestampToIso,
 } from "./format";
 import {
@@ -31,6 +32,7 @@ import {
   syncCreditUpsertToSheet,
   syncFavouritesToSheet,
   syncMenuItemsToSheet,
+  syncOrderSequenceToSheet,
   syncOrderUpsertToSheet,
   syncSettingsToSheet,
   triggerArchiveFinishedMonths,
@@ -158,6 +160,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   menuCategories: DEFAULT_MENU_CATEGORIES,
   authUsername: DEFAULT_AUTH_USERNAME,
   authPassword: "",
+  orderSequenceUpdatedAt: "",
 };
 
 const STARTER_MENU_ITEMS: Omit<MenuItem, "createdAt" | "updatedAt">[] = [
@@ -698,15 +701,20 @@ function loadClientSnapshot(): PersistedSnapshot {
     window.localStorage.setItem(STORAGE_KEYS.BUSINESS_DATE, storedBusinessDate);
   }
 
+  const seqOverrideIso = snap.settings.orderSequenceUpdatedAt || "";
   const maxExistingSeq = [
     ...snap.orders,
     ...snap.unpaidCredits,
     ...snap.archivedOrders,
-  ].reduce(
-    (max, o) =>
-      Math.max(max, o.orderSequence || extractTrailingSequence(o.orderNumber)),
-    0
-  );
+  ].reduce((max, o) => {
+    if (seqOverrideIso && (!o.createdAt || o.createdAt <= seqOverrideIso)) {
+      return max;
+    }
+    return Math.max(
+      max,
+      o.orderSequence || extractTrailingSequence(o.orderNumber)
+    );
+  }, 0);
   if (snap.settings.nextOrderSequence <= maxExistingSeq) {
     snap.settings.nextOrderSequence = maxExistingSeq + 1;
   }
@@ -923,6 +931,9 @@ interface CafeStoreContextValue {
     error?: string;
   }>;
   updateSettings: (patch: Partial<AppSettings>) => void;
+  setOrderSequenceNow: (
+    nextSequence: number
+  ) => Promise<{ ok: boolean; error?: string; nextOrderSequence?: number }>;
   login: (
     username: string,
     password: string,
@@ -950,6 +961,26 @@ const CafeStoreContext = createContext<CafeStoreContextValue | null>(null);
 
 const MENU_REPLACE_PENDING_KEY = "chumuk_menu_replace_pending_v1";
 const FAV_REPLACE_PENDING_KEY = "chumuk_fav_replace_pending_v1";
+
+function allocateNextFreeOrderSeq(
+  preferredSeq: number,
+  todayKey: string,
+  orders: Order[],
+  credits: CreditEntry[]
+): number {
+  const taken = new Set<string>();
+  for (const o of orders) {
+    if (!o.deleted && o.orderNumber) taken.add(o.orderNumber.toUpperCase());
+  }
+  for (const c of credits) {
+    if (!c.deleted && c.orderNumber) taken.add(c.orderNumber.toUpperCase());
+  }
+  let candidate = Math.max(1, Math.floor(preferredSeq || 1));
+  while (taken.has(formatOrderNumber(candidate, todayKey))) {
+    candidate += 1;
+  }
+  return candidate;
+}
 
 function isChumukOrderNumber(val?: string): boolean {
   return Boolean(val && /^CHMK-\d{6}-\d{6,}$/i.test(val.trim()));
@@ -1983,6 +2014,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
               lastResetWorkbookAt:
                 remote.config.lastResetWorkbookAt ||
                 nextSettings.lastResetWorkbookAt,
+              orderSequenceUpdatedAt:
+                remote.config.orderSequenceUpdatedAt ||
+                nextSettings.orderSequenceUpdatedAt,
             };
           }
         }
@@ -2053,25 +2087,60 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         const finalCredits = finalCreditNorm.credits;
         const finalArchived = finalMenuReseq.archivedOrders;
 
+        const remoteSeqTs = remote.config?.orderSequenceUpdatedAt || "";
+        const localSeqTs = nextSettings.orderSequenceUpdatedAt || "";
+        const adoptRemoteManualSeq = Boolean(
+          remoteSeqTs && (!localSeqTs || remoteSeqTs > localSeqTs)
+        );
+        const keepLocalManualSeq = Boolean(
+          localSeqTs && (!remoteSeqTs || localSeqTs > remoteSeqTs)
+        );
+        const activeSeqCutoff = adoptRemoteManualSeq
+          ? remoteSeqTs
+          : localSeqTs;
+
         const highestLocalSeq = [
           ...finalOrders,
           ...finalCredits,
           ...finalArchived,
-        ].reduce(
-          (max, o) =>
-            Math.max(
-              max,
-              o.orderSequence || extractTrailingSequence(o.orderNumber)
-            ),
-          0
-        );
-        nextSettings.nextOrderSequence = hasNewRemoteWorkbookReset
-          ? Math.max(remote.nextOrderSequence || 1, highestLocalSeq + 1)
-          : Math.max(
-              nextSettings.nextOrderSequence,
-              remote.nextOrderSequence || 1,
-              highestLocalSeq + 1
-            );
+        ].reduce((max, o) => {
+          if (
+            activeSeqCutoff &&
+            (!o.createdAt || o.createdAt <= activeSeqCutoff)
+          ) {
+            return max;
+          }
+          return Math.max(
+            max,
+            o.orderSequence || extractTrailingSequence(o.orderNumber)
+          );
+        }, 0);
+
+        if (hasNewRemoteWorkbookReset) {
+          nextSettings.nextOrderSequence = Math.max(
+            remote.nextOrderSequence || 1,
+            highestLocalSeq + 1
+          );
+        } else if (adoptRemoteManualSeq) {
+          nextSettings.orderSequenceUpdatedAt = remoteSeqTs;
+          nextSettings.nextOrderSequence = Math.max(
+            remote.nextOrderSequence ||
+              Number(remote.config?.nextOrderSequence) ||
+              1,
+            highestLocalSeq + 1
+          );
+        } else if (keepLocalManualSeq) {
+          nextSettings.nextOrderSequence = Math.max(
+            nextSettings.nextOrderSequence,
+            highestLocalSeq + 1
+          );
+        } else {
+          nextSettings.nextOrderSequence = Math.max(
+            nextSettings.nextOrderSequence,
+            remote.nextOrderSequence || 1,
+            highestLocalSeq + 1
+          );
+        }
 
         const completedToday = finalOrders.filter(
           (o) => !o.deleted && o.status === "completed"
@@ -2808,7 +2877,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           curr.businessDate < todayKey
             ? applyRolloverToSnapshot(curr, todayKey).next
             : curr;
-        const seq = Math.max(1, rolled.settings.nextOrderSequence);
+        const seq = allocateNextFreeOrderSeq(
+          rolled.settings.nextOrderSequence,
+          todayKey,
+          rolled.orders,
+          rolled.unpaidCredits
+        );
         const orderNumber = formatOrderNumber(seq, todayKey);
         const totals = calculateOrderTotals(input.items, rolled.settings.gstRate);
         const cleanNotes = input.notes?.trim();
@@ -3090,7 +3164,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           curr.businessDate < todayKey
             ? applyRolloverToSnapshot(curr, todayKey).next
             : curr;
-        const seq = Math.max(1, rolled.settings.nextOrderSequence);
+        const seq = allocateNextFreeOrderSeq(
+          rolled.settings.nextOrderSequence,
+          todayKey,
+          rolled.orders,
+          rolled.unpaidCredits
+        );
         const orderNumber = formatOrderNumber(seq, todayKey);
         const totals = calculateOrderTotals(input.items, rolled.settings.gstRate);
         const cleanNotes = input.notes?.trim();
@@ -3305,7 +3384,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
             }
           }
           const combinedItems = Array.from(itemAgg.values());
-          const seq = Math.max(1, curr.settings.nextOrderSequence);
+          const seq = allocateNextFreeOrderSeq(
+            curr.settings.nextOrderSequence,
+            todayKey,
+            curr.orders,
+            clearedList
+          );
           const orderNumber = formatOrderNumber(seq, todayKey);
           const subtotal = targets.reduce((s, t) => s + t.subtotal, 0);
           const gstAmount = targets.reduce((s, t) => s + t.gstAmount, 0);
@@ -3410,12 +3494,22 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     const scriptUrl = loadClientSnapshot().settings.googleScriptUrl;
     const res = await fetchOrdersFromSheet(scriptUrl);
     if (res.ok && res.rows.length > 0) {
-      const maxRemoteSeq = res.rows.reduce(
-        (max, r) => Math.max(max, extractTrailingSequence(r.orderNumber)),
-        0
-      );
-      updateStoreState((curr) =>
-        maxRemoteSeq >= curr.settings.nextOrderSequence
+      updateStoreState((curr) => {
+        const overrideIso = curr.settings.orderSequenceUpdatedAt || "";
+        const cutoffMs = overrideIso
+          ? (Math.floor(Date.parse(overrideIso) / 60000) + 1) * 60000
+          : 0;
+        const maxRemoteSeq = res.rows.reduce((max, r) => {
+          if (cutoffMs && !Number.isNaN(cutoffMs)) {
+            const parsedDt = parseSheetTimestamp(r.timestamp);
+            const rowMs = parsedDt.getTime();
+            if (Number.isNaN(rowMs) || rowMs < cutoffMs) {
+              return max;
+            }
+          }
+          return Math.max(max, extractTrailingSequence(r.orderNumber));
+        }, 0);
+        return maxRemoteSeq >= curr.settings.nextOrderSequence
           ? {
               ...curr,
               settings: {
@@ -3423,8 +3517,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 nextOrderSequence: maxRemoteSeq + 1,
               },
             }
-          : curr
-      );
+          : curr;
+      });
     }
     return res;
   }, []);
@@ -3468,11 +3562,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       "spooApiKey" in patch ||
       "spooApiKeyBackup1" in patch ||
       "spooApiKeyBackup2" in patch;
+    const includesOrderSequence = "nextOrderSequence" in patch;
     let updatedSettings!: AppSettings;
     updateStoreState((curr) => {
       const merged = {
         ...curr.settings,
         ...patch,
+        ...(includesOrderSequence ? { orderSequenceUpdatedAt: nowIso } : {}),
         configUpdatedAt: nowIso,
       };
       // API keys must live only in Google Sheet AppConfig (never retained without a connected Sheet)
@@ -3488,10 +3584,57 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       void syncSettingsToSheet(
         updatedSettings.googleScriptUrl,
         updatedSettings,
-        { includeApiKeys: includesApiKeys }
+        {
+          includeApiKeys: includesApiKeys,
+          forceOrderSequence: includesOrderSequence,
+        }
       );
     }
   }, []);
+
+  const setOrderSequenceNow = useCallback(
+    async (
+      nextSequence: number
+    ): Promise<{ ok: boolean; error?: string; nextOrderSequence?: number }> => {
+      const cleanSeq = Math.max(1, Math.floor(Number(nextSequence) || 1));
+      const nowIso = new Date().toISOString();
+      const snap = loadClientSnapshot();
+      const scriptUrl = snap.settings.googleScriptUrl.trim();
+
+      if (scriptUrl && typeof navigator !== "undefined" && !navigator.onLine) {
+        return {
+          ok: false,
+          error:
+            "You are offline. Connect to internet so Google Sheet stays synced with your new Order Number.",
+        };
+      }
+
+      if (scriptUrl) {
+        const res = await syncOrderSequenceToSheet(scriptUrl, cleanSeq, nowIso);
+        if (!res.ok) {
+          return {
+            ok: false,
+            error:
+              res.error || "Failed to update Next Order ID in Google Sheet.",
+          };
+        }
+      }
+
+      syncEpochRef.current += 1;
+      updateStoreState((curr) => ({
+        ...curr,
+        settings: {
+          ...curr.settings,
+          nextOrderSequence: cleanSeq,
+          orderSequenceUpdatedAt: nowIso,
+          configUpdatedAt: nowIso,
+        },
+      }));
+
+      return { ok: true, nextOrderSequence: cleanSeq };
+    },
+    []
+  );
 
   const closeBusiness = useCallback(async (): Promise<boolean> => {
     setIsBusinessToggling(true);
@@ -4307,6 +4450,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     fetchArchiveLedger,
     archiveFinishedMonthsNow,
     updateSettings,
+    setOrderSequenceNow,
     login,
     changePassword,
     clearAllOrders,

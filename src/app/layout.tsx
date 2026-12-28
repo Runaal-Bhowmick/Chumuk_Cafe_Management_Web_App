@@ -75,8 +75,17 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${plusJakarta.variable} ${inter.variable} ${jetbrainsMono.variable} ${lobster.variable} h-full antialiased`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '(function(){try{var k="chumuk_theme_mode_v1";var m=localStorage.getItem(k);var d=m==="dark";var r=document.documentElement;r.dataset.theme=d?"dark":"light";if(d){r.classList.add("dark");}var t=document.querySelector(\'meta[name="theme-color"]\');if(t)t.setAttribute("content",d?"#1C0808":"#590505");}catch(e){}})();',
+          }}
+        />
+      </head>
       <body className="min-h-full bg-[#FBEADB] text-[#2D0A0A]">
         <ToastProvider>
           <CafeStoreProvider>

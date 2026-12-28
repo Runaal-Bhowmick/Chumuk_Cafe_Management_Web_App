@@ -83,6 +83,7 @@ export interface AppSettings {
   authPassword?: string;
   lastClearedOrdersAt?: string;
   lastResetWorkbookAt?: string;
+  orderSequenceUpdatedAt?: string;
 }
 
 export interface CreditEntry {

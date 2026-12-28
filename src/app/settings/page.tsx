@@ -143,6 +143,8 @@ export default function SettingsPage() {
     syncAllPendingToSheet,
     archiveFinishedMonthsNow,
     runWorkbookMigrationNow,
+    setOrderSequenceNow,
+    nextOrderNumber,
     changePassword,
     clearAllOrders,
     resetWorkbookData,
@@ -205,6 +207,7 @@ export default function SettingsPage() {
   const [showSpooBackup2, setShowSpooBackup2] = useState(false);
   const [shorteningPreview, setShorteningPreview] = useState(false);
   const [testingSheet, setTestingSheet] = useState(false);
+  const [updatingOrderSeq, setUpdatingOrderSeq] = useState(false);
   const [sheetStatus, setSheetStatus] = useState<{
     ok: boolean;
     message: string;
@@ -260,6 +263,8 @@ export default function SettingsPage() {
         : Promise.resolve(whatsappPreviewUrl.trim()),
     ]);
 
+    const orderSeqChanged = parsedSeq !== settings.nextOrderSequence;
+
     updateSettings({
       cafeName: cafeName.trim() || "Chumuk Cafe",
       logoText: logoText.trim() || "CHUMUK",
@@ -270,7 +275,7 @@ export default function SettingsPage() {
       defaultCountryCode: defaultCountryCode.replace(/\D/g, "") || "91",
       googleScriptUrl: googleScriptUrl.trim(),
       archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
-      nextOrderSequence: parsedSeq,
+      ...(orderSeqChanged ? { nextOrderSequence: parsedSeq } : {}),
       instagramUrl: shortIg,
       googleBusinessUrl: shortGoogle,
       whatsappPreviewUrl: shortPreview,
@@ -358,6 +363,34 @@ export default function SettingsPage() {
       }
     } finally {
       setShorteningPreview(false);
+    }
+  };
+
+  const handleSetOrderSequence = async () => {
+    if (updatingOrderSeq) return;
+    const parsedSeq = Math.max(1, Math.floor(Number(nextOrderSequence) || 1));
+    setUpdatingOrderSeq(true);
+    try {
+      const res = await setOrderSequenceNow(parsedSeq);
+      if (!res.ok) {
+        showToast(res.error || "Failed to update Order Number", {
+          tone: "error",
+        });
+        return;
+      }
+      setDraft((d) => {
+        const next = { ...d };
+        delete next.nextOrderSequence;
+        return next;
+      });
+      const previewId = formatOrderNumber(parsedSeq);
+      showToast(`Next Order ID set to ${previewId}`, {
+        detail: settings.googleScriptUrl.trim()
+          ? "Updated in app & Google Sheet"
+          : "Updated locally",
+      });
+    } finally {
+      setUpdatingOrderSeq(false);
     }
   };
 
@@ -970,24 +1003,42 @@ export default function SettingsPage() {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
+            <div className="sm:col-span-2 lg:col-span-2">
+              <label
+                htmlFor="settings-next-order-seq"
+                className="mb-1 block text-xs font-bold text-[#2D0A0A]"
+              >
                 Next Continuous Order ID
               </label>
-              <input
-                type="number"
-                min="1"
-                value={nextOrderSequence}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    nextOrderSequence: e.target.value,
-                  }))
-                }
-                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
-              />
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="settings-next-order-seq"
+                  type="number"
+                  min="1"
+                  value={nextOrderSequence}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      nextOrderSequence: e.target.value,
+                    }))
+                  }
+                  className="min-w-[110px] flex-1 rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={updatingOrderSeq}
+                  onClick={handleSetOrderSequence}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-50"
+                >
+                  <Save className="h-3.5 w-3.5 text-[#D4802A]" />
+                  <span>
+                    {updatingOrderSeq ? "Updating..." : "Set Order #"}
+                  </span>
+                </button>
+              </div>
               <p className="mt-1 font-mono text-[11px] text-[#6E4B43]">
-                Preview: {formatOrderNumber(Number(nextOrderSequence) || 1)}
+                Preview: {formatOrderNumber(Number(nextOrderSequence) || 1)} • Active:{" "}
+                <strong className="text-[#590505]">{nextOrderNumber}</strong>
               </p>
             </div>
           </div>

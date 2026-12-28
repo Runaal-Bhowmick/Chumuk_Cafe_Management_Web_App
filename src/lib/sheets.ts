@@ -155,13 +155,38 @@ export async function syncFavouritesToSheet(
   };
 }
 
+export async function syncOrderSequenceToSheet(
+  scriptUrl: string,
+  nextOrderSequence: number,
+  orderSequenceUpdatedAt: string
+): Promise<{ ok: boolean; nextOrderSequence?: number; error?: string }> {
+  const res = await postToAppsScript<{
+    nextOrderSequence?: number;
+    orderSequenceUpdatedAt?: string;
+  }>(scriptUrl, {
+    action: "set_order_sequence",
+    nextOrderSequence: Math.max(1, Math.floor(nextOrderSequence || 1)),
+    orderSequenceUpdatedAt,
+  });
+  return {
+    ok: res.ok,
+    nextOrderSequence: res.data?.nextOrderSequence,
+    error: res.error,
+  };
+}
+
 export async function syncSettingsToSheet(
   scriptUrl: string,
   settings: AppSettings,
-  options?: { includeApiKeys?: boolean; includeAuth?: boolean }
+  options?: {
+    includeApiKeys?: boolean;
+    includeAuth?: boolean;
+    forceOrderSequence?: boolean;
+  }
 ): Promise<{ ok: boolean; error?: string }> {
   const includeKeys = Boolean(options?.includeApiKeys);
   const includeAuth = Boolean(options?.includeAuth);
+  const forceOrderSeq = Boolean(options?.forceOrderSequence);
   const res = await postToAppsScript(scriptUrl, {
     action: "save_settings",
     settings: {
@@ -174,6 +199,8 @@ export async function syncSettingsToSheet(
       defaultCountryCode: settings.defaultCountryCode,
       archiveSpreadsheetInput: settings.archiveSpreadsheetInput,
       nextOrderSequence: settings.nextOrderSequence,
+      orderSequenceUpdatedAt: settings.orderSequenceUpdatedAt || "",
+      ...(forceOrderSeq ? { forceOrderSequence: true } : {}),
       businessOpen: settings.businessOpen !== false,
       instagramUrl: settings.instagramUrl ?? "",
       googleBusinessUrl: settings.googleBusinessUrl ?? "",

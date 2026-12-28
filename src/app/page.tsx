@@ -9,6 +9,7 @@ import {
   ShoppingBag,
   TrendingUp,
   UtensilsCrossed,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -27,11 +28,16 @@ export default function HomePage() {
     todayRevenue,
     todayCompletedCount,
     pendingOrders,
+    unpaidCredits,
     nextOrderNumber,
   } = useCafeStore();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchActive, setSearchActive] = useState(false);
+
+  const unpaidTotalDue = (unpaidCredits || [])
+    .filter((entry) => !entry.deleted && (!entry.status || entry.status === "unpaid"))
+    .reduce((sum, entry) => sum + (Number(entry.total) || 0), 0);
 
   const isStoreClosed = hydrated && !businessOpen;
   const showInlineOrdering =
@@ -148,7 +154,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Phase 3 Interactive Ordering OR Closed Lock OR Three Primary Action Buttons */}
+      {/* Phase 3 Interactive Ordering OR Closed Lock OR 2x2 Primary Action Buttons */}
       {isStoreClosed ? (
         <section
           key="home-closed-scene"
@@ -169,26 +175,27 @@ export default function HomePage() {
           />
         </section>
       ) : (
-        /* Phase 1: Three Primary Action Buttons */
+        /* Phase 1: 2x2 Primary Action Buttons */
         <section
           key="home-actions-scene"
           aria-label="Primary Actions"
-          className="animate-scene-enter grid gap-4 sm:grid-cols-3"
+          className="animate-scene-enter grid grid-cols-2 gap-3 sm:gap-4"
         >
           <Link
             href="/new-order"
-            className="group flex flex-col justify-between rounded-2xl border border-[#590505] bg-[#590505] p-5 text-[#FBE5C8] shadow-soft transition-all hover:bg-[#3B0202] active:scale-[0.99]"
+            className="group flex flex-col justify-between rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 text-[#2D0A0A] shadow-soft transition-all hover:border-[#590505]/50 hover:bg-[#F8ECE2] active:scale-[0.99] sm:p-5"
           >
-            <div className="flex items-center justify-between">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#D4802A]/20 text-[#D4802A]">
-                <ShoppingBag className="h-6 w-6" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDECD7] text-[#590505] sm:h-11 sm:w-11">
+                <ShoppingBag className="h-5 w-5 text-[#D4802A] sm:h-6 sm:w-6" />
               </span>
+              <PlusCircle className="h-4 w-4 shrink-0 text-[#6E4B43] group-hover:text-[#590505]" />
             </div>
-            <div className="mt-5">
-              <h2 className="text-lg font-extrabold tracking-tight">
+            <div className="mt-4 sm:mt-5">
+              <h2 className="text-base font-extrabold tracking-tight text-[#590505] sm:text-lg">
                 New Order
               </h2>
-              <p className="mt-1 text-xs text-[#FBE5C8]/80">
+              <p className="mt-1 text-xs text-[#6E4B43]">
                 Quick frequent items, search dishes &amp; assign Order{" "}
                 {hydrated ? nextOrderNumber : formatOrderNumber(1)}
               </p>
@@ -197,18 +204,18 @@ export default function HomePage() {
 
           <Link
             href="/orders"
-            className="group flex flex-col justify-between rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 text-[#2D0A0A] shadow-soft transition-all hover:border-[#590505]/50 hover:bg-[#F8ECE2] active:scale-[0.99]"
+            className="group flex flex-col justify-between rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 text-[#2D0A0A] shadow-soft transition-all hover:border-[#590505]/50 hover:bg-[#F8ECE2] active:scale-[0.99] sm:p-5"
           >
-            <div className="flex items-center justify-between">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F8ECE2] text-[#590505]">
-                <ReceiptText className="h-6 w-6" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDECD7] text-[#590505] sm:h-11 sm:w-11">
+                <ReceiptText className="h-5 w-5 text-[#D4802A] sm:h-6 sm:w-6" />
               </span>
-              <span className="rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
+              <span className="whitespace-nowrap rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
                 {hydrated ? pendingOrders.length : 0} Pending
               </span>
             </div>
-            <div className="mt-5">
-              <h2 className="text-lg font-extrabold tracking-tight text-[#590505]">
+            <div className="mt-4 sm:mt-5">
+              <h2 className="text-base font-extrabold tracking-tight text-[#590505] sm:text-lg">
                 Orders &amp; Billing
               </h2>
               <p className="mt-1 text-xs text-[#6E4B43]">
@@ -219,20 +226,44 @@ export default function HomePage() {
 
           <Link
             href="/menu"
-            className="group flex flex-col justify-between rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 text-[#2D0A0A] shadow-soft transition-all hover:border-[#590505]/50 hover:bg-[#FDECD7]/40 active:scale-[0.99]"
+            className="group flex flex-col justify-between rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 text-[#2D0A0A] shadow-soft transition-all hover:border-[#590505]/50 hover:bg-[#F8ECE2] active:scale-[0.99] sm:p-5"
           >
-            <div className="flex items-center justify-between">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FDECD7] text-[#590505]">
-                <UtensilsCrossed className="h-6 w-6 text-[#D4802A]" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDECD7] text-[#590505] sm:h-11 sm:w-11">
+                <UtensilsCrossed className="h-5 w-5 text-[#D4802A] sm:h-6 sm:w-6" />
               </span>
-              <PlusCircle className="h-4 w-4 text-[#6E4B43] group-hover:text-[#590505]" />
+              <PlusCircle className="h-4 w-4 shrink-0 text-[#6E4B43] group-hover:text-[#590505]" />
             </div>
-            <div className="mt-5">
-              <h2 className="text-lg font-extrabold tracking-tight text-[#590505]">
+            <div className="mt-4 sm:mt-5">
+              <h2 className="text-base font-extrabold tracking-tight text-[#590505] sm:text-lg">
                 Add Items
               </h2>
               <p className="mt-1 text-xs text-[#6E4B43]">
                 Add dishes, toggle Available / Sold Out &amp; mark frequent staples
+              </p>
+            </div>
+          </Link>
+
+          <Link
+            href="/credits"
+            className="group flex flex-col justify-between rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] p-4 text-[#2D0A0A] shadow-soft transition-all hover:border-[#590505]/50 hover:bg-[#F8ECE2] active:scale-[0.99] sm:p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FDECD7] text-[#590505] sm:h-11 sm:w-11">
+                <Wallet className="h-5 w-5 text-[#D4802A] sm:h-6 sm:w-6" />
+              </span>
+              <span className="whitespace-nowrap rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
+                {hydrated
+                  ? `${formatCurrency(unpaidTotalDue, settings.currencySymbol)} Due`
+                  : `${settings.currencySymbol}0 Due`}
+              </span>
+            </div>
+            <div className="mt-4 sm:mt-5">
+              <h2 className="text-base font-extrabold tracking-tight text-[#590505] sm:text-lg">
+                Unpaid Credits
+              </h2>
+              <p className="mt-1 text-xs text-[#6E4B43]">
+                Track pay-later customer dues, adjust items &amp; settle via WhatsApp
               </p>
             </div>
           </Link>
