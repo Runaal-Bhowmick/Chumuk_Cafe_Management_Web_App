@@ -453,6 +453,7 @@ function rowToLiveOrder_(r) {
   } catch (_) {
     parsedItems = [];
   }
+  var statusVal = String(r[12] || "pending");
   return {
     id: String(r[0] || ""),
     businessDate: normalizeDateKey_(r[1]),
@@ -466,13 +467,23 @@ function rowToLiveOrder_(r) {
     gstRate: Number(r[9] || 0),
     gstAmount: Number(r[10] || 0),
     total: Number(r[11] || 0),
-    status: String(r[12] || "pending"),
+    status: statusVal,
     createdAt: normalizeIsoString_(r[13]),
     completedAt: normalizeIsoString_(r[14]) || undefined,
     updatedAt: normalizeIsoString_(r[15]),
     notes: String(r[16] || "") || undefined,
+    deleted: statusVal === "deleted",
     sheetSyncStatus: "synced",
   };
+}
+
+function formatLiveOrderTextCells_(sheet, rowIndex) {
+  if (!sheet || rowIndex <= 1 || typeof sheet.getRange !== "function") return;
+  try {
+    sheet.getRange(rowIndex, 2, 1, 2).setNumberFormat("@");
+  } catch (_) {
+    // ignore in minimal mock environments
+  }
 }
 
 function liveOrderToRow_(o) {
@@ -530,7 +541,7 @@ function rolloverIfNeeded_(clientBusinessDate) {
       if (orderObj.businessDate && orderObj.businessDate < todayKey) {
         if (orderObj.status === "completed") {
           appendSalesLedgerIfMissing_(orderObj);
-        } else {
+        } else if (orderObj.status !== "deleted" && !orderObj.deleted) {
           archiveSheet.appendRow([
             nowIso,
             orderObj.businessDate,
@@ -626,12 +637,22 @@ function upsertLiveOrder_(order, businessDate) {
   savedOrder.businessDate = normalizedOrderDate || effectiveDate;
   savedOrder.updatedAt = normalizeIsoString_(savedOrder.updatedAt) || new Date().toISOString();
 
-  if (savedOrder.deleted) {
+  if (savedOrder.deleted || savedOrder.status === "deleted") {
+    savedOrder.status = "deleted";
+    savedOrder.deleted = true;
     if (matchRowIndex > 0 && existingOrder) {
       if (existingOrder.updatedAt && savedOrder.updatedAt < existingOrder.updatedAt) {
-        return { order: existingOrder, nextOrderSequence: getNextOrderSequence_(cfg) };
+        return {
+          order: existingOrder,
+          nextOrderSequence: getNextOrderSequence_(cfg),
+          deleted: existingOrder.status === "deleted",
+        };
       }
-      liveSheet.deleteRow(matchRowIndex);
+      formatLiveOrderTextCells_(liveSheet, matchRowIndex);
+      liveSheet.getRange(matchRowIndex, 1, 1, LIVE_ORDER_HEADERS.length).setValues([liveOrderToRow_(savedOrder)]);
+    } else {
+      liveSheet.appendRow(liveOrderToRow_(savedOrder));
+      formatLiveOrderTextCells_(liveSheet, liveSheet.getLastRow());
     }
     var seqAfterDelete = Math.max(getNextOrderSequence_(cfg), (savedOrder.orderSequence || 0) + 1);
     writeConfigMap_({ nextOrderSequence: seqAfterDelete });
@@ -642,6 +663,7 @@ function upsertLiveOrder_(order, businessDate) {
     if (existingOrder.updatedAt && savedOrder.updatedAt < existingOrder.updatedAt) {
       savedOrder = existingOrder;
     } else {
+      formatLiveOrderTextCells_(liveSheet, matchRowIndex);
       liveSheet.getRange(matchRowIndex, 1, 1, LIVE_ORDER_HEADERS.length).setValues([liveOrderToRow_(savedOrder)]);
     }
   } else {
@@ -651,6 +673,7 @@ function upsertLiveOrder_(order, businessDate) {
       savedOrder.orderNumber = formatPaddedOrderNumber_(allocatedSeq);
     }
     liveSheet.appendRow(liveOrderToRow_(savedOrder));
+    formatLiveOrderTextCells_(liveSheet, liveSheet.getLastRow());
   }
 
   var nextSeq = Math.max(getNextOrderSequence_(cfg), (savedOrder.orderSequence || 0) + 1);
@@ -856,6 +879,7 @@ function buildSyncPayload_(businessDate) {
   var nextSeq = getNextOrderSequence_(cfg);
   return {
     ok: true,
+    syncVersion: 5,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
@@ -892,6 +916,7 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
+        syncVersion: 5,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
@@ -994,7 +1019,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 4,
+        syncVersion: 5,
       });
     }
 

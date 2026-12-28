@@ -91,6 +91,7 @@ export interface SheetLedgerRow {
 
 export interface RemoteSyncState {
   ok: boolean;
+  syncVersion?: number;
   businessDate: string;
   lastResetDate: string;
   nextOrderSequence: number;

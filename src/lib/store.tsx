@@ -403,6 +403,7 @@ export interface LiveSyncStatus {
   state: "idle" | "syncing" | "synced" | "error";
   lastSyncedAt: string;
   message?: string;
+  syncVersion?: number;
 }
 
 interface CafeStoreContextValue {
@@ -532,10 +533,14 @@ function normalizeRemoteOrder(order: Order): Order {
   const cleanNum = /^\d{6,}$/.test(rawNum)
     ? rawNum
     : formatOrderNumber(order.orderSequence || Number(rawNum) || 1);
+  const isDeleted =
+    Boolean(order.deleted) || String(order.status) === "deleted";
   return {
     ...order,
     businessDate: cleanDate || order.businessDate,
     orderNumber: cleanNum,
+    status: String(order.status) === "deleted" ? "pending" : order.status,
+    deleted: isDeleted,
     sheetSyncStatus: "synced",
   };
 }
@@ -606,26 +611,61 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       );
       if (res.ok) {
         markLocalOrderTouched(order.id);
+        const todayKey = getLocalDateKey();
+        const orderDate = normalizeDateKey(order.businessDate);
+        const isStalePastDay = Boolean(
+          res.stale && orderDate && orderDate < todayKey
+        );
+        const isStaleTodayBug = Boolean(res.stale && !isStalePastDay);
+
         updateStoreState((curr) => {
           const canonical = res.order
             ? normalizeRemoteOrder(res.order)
             : undefined;
-          const nextOrders =
-            res.stale || res.deleted
-              ? curr.orders.filter((o) => o.id !== order.id)
-              : curr.orders.map((o) =>
-                  o.id === order.id
-                    ? canonical && o.updatedAt <= canonical.updatedAt
-                      ? canonical
-                      : { ...o, sheetSyncStatus: "synced" as const, sheetSyncError: undefined }
-                    : o
-                );
+          let nextOrders: Order[];
+          if (isStalePastDay) {
+            nextOrders = curr.orders.filter((o) => o.id !== order.id);
+          } else if (isStaleTodayBug) {
+            nextOrders = curr.orders.map((o) =>
+              o.id === order.id
+                ? {
+                    ...o,
+                    sheetSyncStatus: "failed" as const,
+                    sheetSyncError:
+                      "Outdated Code.gs deployment returned stale date — redeploy Code.gs (New version).",
+                  }
+                : o
+            );
+          } else {
+            nextOrders = curr.orders.map((o) => {
+              if (o.id !== order.id) return o;
+              if (res.deleted && o.deleted) {
+                return {
+                  ...(canonical && o.updatedAt <= canonical.updatedAt ? canonical : o),
+                  deleted: true,
+                  sheetSyncStatus: "synced" as const,
+                  sheetSyncError: undefined,
+                };
+              }
+              return canonical && o.updatedAt <= canonical.updatedAt && !canonical.deleted
+                ? canonical
+                : {
+                    ...o,
+                    sheetSyncStatus: "synced" as const,
+                    sheetSyncError: undefined,
+                  };
+            });
+          }
           const nextSeq = Math.max(
             curr.settings.nextOrderSequence,
             res.nextOrderSequence || 0
           );
           const nextArchived =
-            canonical && canonical.status === "completed"
+            !isStalePastDay &&
+            !isStaleTodayBug &&
+            canonical &&
+            !canonical.deleted &&
+            canonical.status === "completed"
               ? mergeArchivedOrders(curr.archivedOrders, [canonical])
               : curr.archivedOrders;
 
@@ -639,6 +679,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 : curr.settings,
           };
         });
+        if (isStaleTodayBug) {
+          setLiveSyncStatus((prev) => ({
+            ...prev,
+            syncVersion: res.syncVersion ?? prev.syncVersion ?? 1,
+          }));
+          return false;
+        }
         return true;
       }
 
@@ -723,9 +770,11 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         let working = curr;
         const todayKey = getLocalDateKey();
         const remoteResetDate = normalizeDateKey(remote.lastResetDate);
+        const clampedRemoteReset =
+          remoteResetDate && remoteResetDate <= todayKey ? remoteResetDate : "";
         const effectiveDate =
-          remoteResetDate && remoteResetDate > working.businessDate
-            ? remoteResetDate
+          clampedRemoteReset && clampedRemoteReset > working.businessDate
+            ? clampedRemoteReset
             : todayKey > working.businessDate
             ? todayKey
             : working.businessDate;
@@ -763,13 +812,14 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
             const touchedRecently =
               nowMs - (recentlyLocalOrdersRef.current.get(localOrder.id) || 0) <
               15000;
-            // Keep locally created orders that haven't synced or were touched concurrently with an in-flight poll
-            if (
-              !localOrder.deleted &&
-              (localOrder.sheetSyncStatus !== "synced" ||
-                pendingUploadSet.has(localOrder.id) ||
-                !allowRemoteRemoval ||
-                touchedRecently)
+            // Never silently drop a non-deleted order for today just because remote polling omitted it;
+            // explicit multi-device deletions carry a deleted tombstone in liveOrders.
+            if (!localOrder.deleted) {
+              orderMap.set(localOrder.id, localOrder);
+            } else if (
+              pendingUploadSet.has(localOrder.id) ||
+              !allowRemoteRemoval ||
+              touchedRecently
             ) {
               orderMap.set(localOrder.id, localOrder);
             }
@@ -887,7 +937,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         );
 
         const completedToday = mergedOrders.filter(
-          (o) => o.status === "completed"
+          (o) => !o.deleted && o.status === "completed"
         );
 
         return {
@@ -926,7 +976,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           businessDate: todayKey,
           menuItems: snap.allMenuItems,
           favouriteCustomers: snap.allFavourites,
-          orders: snap.orders.filter((o) => !o.deleted),
+          orders: snap.orders,
         });
         if (pushRes.ok) {
           didInitialPushRef.current = scriptUrl;
@@ -935,6 +985,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           });
           setLiveSyncStatus({
             state: "synced",
+            syncVersion: pushRes.syncVersion,
             lastSyncedAt: new Date().toLocaleTimeString("en-IN", {
               hour: "2-digit",
               minute: "2-digit",
@@ -947,6 +998,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         const unsynced = snap.orders.filter(
           (o) =>
             o.sheetSyncStatus !== "synced" &&
+            !o.sheetSyncError?.includes("redeploy") &&
             !orderDebounceRef.current.has(o.id) &&
             !inFlightOrderIdsRef.current.has(o.id)
         );
@@ -963,6 +1015,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         });
         setLiveSyncStatus({
           state: "synced",
+          syncVersion: remote.syncVersion,
           lastSyncedAt: new Date().toLocaleTimeString("en-IN", {
             hour: "2-digit",
             minute: "2-digit",

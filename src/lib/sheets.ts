@@ -54,6 +54,7 @@ export async function syncOrderUpsertToSheet(
   businessDate: string
 ): Promise<{
   ok: boolean;
+  syncVersion?: number;
   order?: Order;
   nextOrderSequence?: number;
   stale?: boolean;
@@ -61,6 +62,7 @@ export async function syncOrderUpsertToSheet(
   error?: string;
 }> {
   const res = await postToAppsScript<{
+    syncVersion?: number;
     order?: Order;
     nextOrderSequence?: number;
     stale?: boolean;
@@ -72,6 +74,7 @@ export async function syncOrderUpsertToSheet(
   });
   return {
     ok: res.ok,
+    syncVersion: res.data?.syncVersion,
     order: res.data?.order,
     nextOrderSequence: res.data?.nextOrderSequence,
     stale: res.data?.stale,
@@ -232,6 +235,7 @@ export async function fetchRemoteSyncState(
     const url = new URL(trimmed);
     url.searchParams.set("action", "sync");
     url.searchParams.set("businessDate", businessDate);
+    url.searchParams.set("_t", String(Date.now()));
     const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
     if (!res.ok) {
       return {
@@ -285,6 +289,7 @@ export async function fetchOrdersFromSheet(
   try {
     const url = new URL(trimmed);
     url.searchParams.set("action", "list");
+    url.searchParams.set("_t", String(Date.now()));
     const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
     if (!res.ok) {
       return { ok: false, rows: [], error: `HTTP ${res.status}` };
@@ -334,6 +339,7 @@ export async function fetchArchiveOrdersFromWorkbook2(
   try {
     const url = new URL(trimmed);
     url.searchParams.set("action", "list_archive");
+    url.searchParams.set("_t", String(Date.now()));
     const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
     if (!res.ok) {
       return { ok: false, rows: [], error: `HTTP ${res.status}` };
@@ -386,6 +392,7 @@ export async function testSheetConnection(
     if (archiveInput.trim()) {
       url.searchParams.set("archiveInput", archiveInput.trim());
     }
+    url.searchParams.set("_t", String(Date.now()));
     const res = await fetch(url.toString(), { method: "GET", cache: "no-store" });
     if (!res.ok) {
       return { ok: false, message: `Server responded with HTTP ${res.status}` };
@@ -405,9 +412,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 4
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v4)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (New version) to install the latest sync fix.`,
+          data.syncVersion && data.syncVersion >= 5
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v5)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v5.`,
       };
     }
     return {
