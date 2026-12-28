@@ -141,15 +141,17 @@ export function buildWhatsAppInvoiceMessage(
     shortLinks?.eBillUrl || getCachedShortUrl(rawEBillUrl) || rawEBillUrl;
 
   const lines: string[] = [
-    previewUrl,
     `*${settings.cafeName || "Chumuk Cafe"}*`,
-    `Digital Bill / E-Bill: ${eBillUrl}`,
+    `----------------------------`,
+    `Check out our menu: ${previewUrl}`,
     `----------------------------`,
     `Order No: #${order.orderNumber}`,
     `Date: ${formatDisplayDateTime(order.completedAt || order.createdAt)}`,
     `Customer: ${order.customerName}`,
     `Payment Mode: ${order.paymentMethod}`,
     ...(order.notes?.trim() ? [`Notes: ${order.notes.trim()}`] : []),
+    `----------------------------`,
+    `Digital Bill / E-Bill: ${eBillUrl}`,
     `----------------------------`,
     `*Items:*`,
   ];
@@ -192,9 +194,10 @@ export function buildWhatsAppCreditMessage(
     shortPreviewUrl || getCachedShortUrl(rawPreviewUrl) || rawPreviewUrl;
 
   const lines: string[] = [
-    previewUrl,
-    ``,
     `*${settings.cafeName || "Chumuk Cafe"}*`,
+    `----------------------------`,
+    `Check out our menu: ${previewUrl}`,
+    `----------------------------`,
     `Unpaid Credit / Account Statement`,
     `----------------------------`,
     `Customer: ${customerName}`,
