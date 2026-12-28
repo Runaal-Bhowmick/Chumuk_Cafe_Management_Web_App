@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { formatCurrency } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { MenuItem } from "@/lib/types";
@@ -19,6 +20,8 @@ type MenuFilter = "all" | "available" | "soldout" | "frequent";
 
 export default function MenuManagerPage() {
   const {
+    hydrated,
+    businessOpen,
     menuItems,
     settings,
     addMenuItem,
@@ -43,8 +46,11 @@ export default function MenuManagerPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editPrice, setEditPrice] = useState("");
 
+  const isStoreClosed = hydrated && !businessOpen;
+
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isStoreClosed) return;
     setFormError("");
     if (!name.trim()) {
       setFormError("Please enter the dish name.");
@@ -125,10 +131,19 @@ export default function MenuManagerPage() {
         </h1>
       </div>
 
+      {isStoreClosed && (
+        <BusinessClosedNotice
+          title="Menu Edits Paused (Business Closed)"
+          description="Reopen Business to add dishes, toggle availability, or sync catalog changes."
+        />
+      )}
+
       {/* Add Dish Form */}
       <form
         onSubmit={handleAddItem}
-        className="rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft space-y-4"
+        className={`rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft space-y-4 ${
+          isStoreClosed ? "opacity-60 pointer-events-none" : ""
+        }`}
       >
         <h2 className="text-base font-extrabold text-[#590505]">
           Add Dish to Menu
@@ -315,7 +330,9 @@ export default function MenuManagerPage() {
                 {/* Available / Sold Out Toggle */}
                 <button
                   type="button"
+                  disabled={isStoreClosed}
                   onClick={() => {
+                    if (isStoreClosed) return;
                     toggleItemAvailability(item.id);
                     showToast(
                       item.available
@@ -326,7 +343,7 @@ export default function MenuManagerPage() {
                   }}
                   role="switch"
                   aria-checked={item.available}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     item.available
                       ? "border-[#10B981]/40 bg-[#E8F6EF] text-[#0B5C45]"
                       : "border-[#EF4444]/30 bg-[#FEE2E2] text-[#B91C1C]"
@@ -343,7 +360,9 @@ export default function MenuManagerPage() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
+                    disabled={isStoreClosed}
                     onClick={() => {
+                      if (isStoreClosed) return;
                       toggleItemFrequent(item.id);
                       showToast(
                         item.isFrequent
@@ -353,7 +372,7 @@ export default function MenuManagerPage() {
                       );
                     }}
                     title="Toggle Frequent Order"
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       item.isFrequent
                         ? "border-[#D4802A] bg-[#FDECD7] text-[#590505]"
                         : "border-[#E5D1C1] bg-[#FBEADB] text-[#6E4B43] hover:text-[#590505]"
@@ -365,22 +384,27 @@ export default function MenuManagerPage() {
 
                   <button
                     type="button"
-                    onClick={() => openEdit(item)}
+                    disabled={isStoreClosed}
+                    onClick={() => {
+                      if (!isStoreClosed) openEdit(item);
+                    }}
                     aria-label={`Edit ${item.name}`}
-                    className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-1.5 text-[#590505] hover:bg-[#FBEADB]"
+                    className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-1.5 text-[#590505] hover:bg-[#FBEADB] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Edit3 className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
+                    disabled={isStoreClosed}
                     onClick={() => {
+                      if (isStoreClosed) return;
                       deleteMenuItem(item.id);
                       showToast(`Deleted "${item.name}" from Menu`, {
                         tone: "info",
                       });
                     }}
                     aria-label={`Delete ${item.name}`}
-                    className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-1.5 text-[#EF4444] hover:bg-[#FEE2E2]"
+                    className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-1.5 text-[#EF4444] hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

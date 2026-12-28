@@ -925,6 +925,10 @@ function buildSyncPayload_(businessDate) {
       defaultCountryCode: cfg.defaultCountryCode || undefined,
       archiveSpreadsheetInput:
         cfg.archiveSpreadsheetInput !== undefined ? cfg.archiveSpreadsheetInput : undefined,
+      businessOpen:
+        cfg.businessOpen !== undefined && cfg.businessOpen !== ""
+          ? String(cfg.businessOpen).toLowerCase() === "true"
+          : undefined,
       nextOrderSequence: nextSeq,
       configUpdatedAt: cfg.configUpdatedAt || undefined,
     },
@@ -976,6 +980,9 @@ function doPost(e) {
         if (incomingCfg.defaultCountryCode !== undefined) updates.defaultCountryCode = incomingCfg.defaultCountryCode;
         if (incomingCfg.archiveSpreadsheetInput !== undefined) {
           updates.archiveSpreadsheetInput = incomingCfg.archiveSpreadsheetInput;
+        }
+        if (incomingCfg.businessOpen !== undefined) {
+          updates.businessOpen = Boolean(incomingCfg.businessOpen);
         }
         if (incomingCfg.nextOrderSequence !== undefined) {
           var currentNext = getNextOrderSequence_(cfg);

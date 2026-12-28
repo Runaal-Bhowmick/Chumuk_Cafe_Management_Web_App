@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { withBasePath } from "@/lib/basePath";
 import { useCafeStore } from "@/lib/store";
+import { BusinessToggleButton } from "./BusinessStatusControls";
 import { LoginScreen } from "./LoginScreen";
 import { OpeningIntro } from "./OpeningIntro";
 import { useToast } from "./ToastProvider";
@@ -322,6 +323,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5 text-center space-y-2.5">
+            <BusinessToggleButton
+              variant="drawer"
+              onAfterToggle={() => setDrawerOpen(false)}
+            />
             <button
               type="button"
               onClick={() => {
@@ -339,7 +344,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ☕ Made By Runaal For Chumuk
               </p>
               <p className="mt-0.5 font-mono text-[11px] text-[#6E4B43]">
-                {settings.cafeName} • PWA v8.2
+                {settings.cafeName} • PWA v8.3
               </p>
             </div>
           </div>

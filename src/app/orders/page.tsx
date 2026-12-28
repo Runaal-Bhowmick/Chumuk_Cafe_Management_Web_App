@@ -17,6 +17,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
+import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { InvoiceModal } from "@/components/InvoiceModal";
 import { PaymentMethodCheckboxes } from "@/components/PaymentMethodCheckboxes";
 import { formatCurrency, formatDisplayDateTime } from "@/lib/format";
@@ -28,6 +29,8 @@ type OrdersTab = "pending" | "completed";
 
 export default function OrdersAndBillingPage() {
   const {
+    hydrated,
+    businessOpen,
     pendingOrders,
     completedOrders,
     menuItems,
@@ -101,7 +104,10 @@ export default function OrdersAndBillingPage() {
     );
   }, [completedOrders, invoiceOrderId, pendingOrders]);
 
+  const isStoreClosed = hydrated && !businessOpen;
+
   const toggleExpand = (orderId: string) => {
+    if (isStoreClosed) return;
     setExpandedOrderId((curr) => (curr === orderId ? null : orderId));
     setAddItemSearch("");
   };
@@ -126,7 +132,13 @@ export default function OrdersAndBillingPage() {
             <button
               type="button"
               onClick={async () => {
-                const ok = await syncNow();
+                if (isStoreClosed) {
+                  showToast("Business is closed — open Business to resume live sync", {
+                    tone: "info",
+                  });
+                  return;
+                }
+                const ok = await syncNow({ force: true });
                 showToast(
                   ok
                     ? "Live orders synced with Google Sheets"
@@ -138,11 +150,15 @@ export default function OrdersAndBillingPage() {
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${
-                  liveSyncStatus.state === "syncing" ? "animate-spin" : ""
+                  !isStoreClosed && liveSyncStatus.state === "syncing"
+                    ? "animate-spin"
+                    : ""
                 }`}
               />
               <span>
-                {liveSyncStatus.state === "syncing"
+                {isStoreClosed || liveSyncStatus.state === "paused"
+                  ? "Paused (Closed)"
+                  : liveSyncStatus.state === "syncing"
                   ? "Syncing..."
                   : liveSyncStatus.lastSyncedAt
                   ? `Synced ${liveSyncStatus.lastSyncedAt}`
@@ -159,6 +175,14 @@ export default function OrdersAndBillingPage() {
           </Link>
         </div>
       </div>
+
+      {/* Business Closed lock notice */}
+      {isStoreClosed && (
+        <BusinessClosedNotice
+          title="Counter Operations & Live Sync Paused"
+          description="Pending orders remain visible for review. Editing, deleting, completing payments, and background sync are paused until you Open Business. 12:00 AM reset stays active."
+        />
+      )}
 
       {/* Outdated Apps Script deployment notice */}
       {settings.googleScriptUrl &&
@@ -290,7 +314,7 @@ export default function OrdersAndBillingPage() {
             </div>
           ) : (
             filteredPending.map((order) => {
-              const isExpanded = expandedOrderId === order.id;
+              const isExpanded = !isStoreClosed && expandedOrderId === order.id;
               return (
                 <div
                   key={order.id}
@@ -303,9 +327,10 @@ export default function OrdersAndBillingPage() {
                   {/* Tap-to-Expand Order Card Header */}
                   <button
                     type="button"
+                    disabled={isStoreClosed}
                     onClick={() => toggleExpand(order.id)}
                     aria-expanded={isExpanded}
-                    className={`no-press-scale flex w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-200 ${
+                    className={`no-press-scale flex w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-200 disabled:cursor-default ${
                       isExpanded ? "bg-[#FAF2EA]" : "bg-[#FFF9F2] hover:bg-[#FAF2EA]"
                     }`}
                   >
@@ -680,7 +705,9 @@ export default function OrdersAndBillingPage() {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        disabled={isStoreClosed}
                         onClick={() => {
+                          if (isStoreClosed) return;
                           if (expandedOrderId === order.id) {
                             setExpandedOrderId(null);
                           }
@@ -694,16 +721,18 @@ export default function OrdersAndBillingPage() {
                           });
                         }}
                         aria-label={`Delete Order #${order.orderNumber}`}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EF4444]/35 bg-[#FEE2E2]/80 px-3.5 py-2.5 text-xs font-extrabold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2]"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#EF4444]/35 bg-[#FEE2E2]/80 px-3.5 py-2.5 text-xs font-extrabold text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         <span>Delete Order</span>
                       </button>
                       <button
                         type="button"
-                        disabled={order.items.length === 0}
-                        onClick={() => setInvoiceOrderId(order.id)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-40"
+                        disabled={isStoreClosed || order.items.length === 0}
+                        onClick={() => {
+                          if (!isStoreClosed) setInvoiceOrderId(order.id);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#590505] px-4 py-2.5 text-xs font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <ReceiptText className="h-4 w-4 text-[#D4802A]" />
                         <span>Complete Payment</span>

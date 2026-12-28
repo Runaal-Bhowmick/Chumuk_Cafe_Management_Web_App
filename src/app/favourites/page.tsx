@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { normalizeWhatsAppNumber } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { FavouriteCustomer } from "@/lib/types";
@@ -17,6 +18,8 @@ import { useToast } from "@/components/ToastProvider";
 
 export default function FavouritesPage() {
   const {
+    hydrated,
+    businessOpen,
     favourites,
     settings,
     addFavouriteCustomer,
@@ -35,8 +38,11 @@ export default function FavouritesPage() {
   const [editPhone, setEditPhone] = useState("");
   const [editError, setEditError] = useState("");
 
+  const isStoreClosed = hydrated && !businessOpen;
+
   const handleAddFavourite = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isStoreClosed) return;
     setFormError("");
 
     const trimmedName = name.trim();
@@ -134,9 +140,17 @@ export default function FavouritesPage() {
       </div>
 
       {/* Add Favourite Form */}
+      {isStoreClosed && (
+        <BusinessClosedNotice
+          title="Favourites Edits Paused (Business Closed)"
+          description="Reopen Business to add, edit, or delete saved regular customers."
+        />
+      )}
       <form
         onSubmit={handleAddFavourite}
-        className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft"
+        className={`space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft ${
+          isStoreClosed ? "opacity-60 pointer-events-none" : ""
+        }`}
       >
         <div className="flex items-center gap-2">
           <Star className="h-4 w-4 fill-[#D4802A] text-[#D4802A]" />
@@ -248,22 +262,27 @@ export default function FavouritesPage() {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => openEdit(fav)}
+                  disabled={isStoreClosed}
+                  onClick={() => {
+                    if (!isStoreClosed) openEdit(fav);
+                  }}
                   aria-label={`Edit ${fav.name}`}
-                  className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-2 text-[#590505] hover:bg-[#FBEADB]"
+                  className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-2 text-[#590505] hover:bg-[#FBEADB] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Edit3 className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
+                  disabled={isStoreClosed}
                   onClick={() => {
+                    if (isStoreClosed) return;
                     deleteFavouriteCustomer(fav.id);
                     showToast(`Removed "${fav.name}" from Favourites`, {
                       tone: "info",
                     });
                   }}
                   aria-label={`Delete ${fav.name}`}
-                  className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-2 text-[#EF4444] hover:bg-[#FEE2E2]"
+                  className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-2 text-[#EF4444] hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

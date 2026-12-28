@@ -67,6 +67,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   archiveSpreadsheetInput: "",
   nextOrderSequence: 1,
   configUpdatedAt: "",
+  businessOpen: true,
   authUsername: DEFAULT_AUTH_USERNAME,
   authPassword: DEFAULT_AUTH_PASSWORD,
 };
@@ -410,7 +411,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export interface LiveSyncStatus {
-  state: "idle" | "syncing" | "synced" | "error";
+  state: "idle" | "syncing" | "synced" | "paused" | "error";
   lastSyncedAt: string;
   message?: string;
   syncVersion?: number;
@@ -422,6 +423,8 @@ interface CafeStoreContextValue {
   isAuthenticated: boolean;
   authUser: string;
   businessDate: string;
+  businessOpen: boolean;
+  isBusinessToggling: boolean;
   menuItems: MenuItem[];
   favourites: FavouriteCustomer[];
   orders: Order[];
@@ -436,7 +439,9 @@ interface CafeStoreContextValue {
   isStandalone: boolean;
   liveSyncStatus: LiveSyncStatus;
   promptInstallPwa: () => Promise<boolean>;
-  syncNow: () => Promise<boolean>;
+  syncNow: (options?: { force?: boolean }) => Promise<boolean>;
+  openBusiness: () => Promise<boolean>;
+  closeBusiness: () => Promise<boolean>;
   addMenuItem: (input: {
     name: string;
     description: string;
@@ -609,6 +614,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [installedOverride, setInstalledOverride] = useState(false);
+  const [isBusinessToggling, setIsBusinessToggling] = useState(false);
   const [liveSyncStatus, setLiveSyncStatus] = useState<LiveSyncStatus>({
     state: "idle",
     lastSyncedAt: "",
@@ -975,6 +981,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 remote.config.archiveSpreadsheetInput !== undefined
                   ? remote.config.archiveSpreadsheetInput
                   : nextSettings.archiveSpreadsheetInput,
+              businessOpen:
+                remote.config.businessOpen !== undefined
+                  ? remote.config.businessOpen
+                  : nextSettings.businessOpen,
               configUpdatedAt: remoteTs || nextSettings.configUpdatedAt,
             };
           }
@@ -1011,11 +1021,21 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const syncNow = useCallback(async (): Promise<boolean> => {
-    const snap = loadClientSnapshot();
-    const scriptUrl = snap.settings.googleScriptUrl.trim();
-    if (!scriptUrl || isSyncingRef.current) return false;
-    if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+  const syncNow = useCallback(
+    async (options?: { force?: boolean }): Promise<boolean> => {
+      const snap = loadClientSnapshot();
+      const scriptUrl = snap.settings.googleScriptUrl.trim();
+      const isOpen = snap.settings.businessOpen !== false;
+      if (!isOpen && !options?.force) {
+        setLiveSyncStatus((prev) => ({
+          ...prev,
+          state: "paused",
+          message: "Business closed — live polling paused (12 AM reset active)",
+        }));
+        return false;
+      }
+      if (!scriptUrl || isSyncingRef.current) return false;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return false;
 
     isSyncingRef.current = true;
     setLiveSyncStatus((prev) => ({ ...prev, state: "syncing" }));
@@ -1187,9 +1207,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, [businessDate, checkAndRunMidnightReset, hydrated]);
 
-  // Continuous cross-device sync poll (every 4s while visible) + online/focus triggers
+  // Continuous cross-device sync poll (every 4s while visible & Business Open)
+  const isBusinessOpen = settings.businessOpen !== false;
   useEffect(() => {
-    if (!hydrated || !settings.googleScriptUrl.trim()) return;
+    if (!hydrated || !settings.googleScriptUrl.trim() || !isBusinessOpen) {
+      return;
+    }
 
     const initTimer = setTimeout(() => {
       void syncNow();
@@ -1218,7 +1241,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("focus", handleResume);
       document.removeEventListener("visibilitychange", handleResume);
     };
-  }, [hydrated, settings.googleScriptUrl, syncNow]);
+  }, [hydrated, isBusinessOpen, settings.googleScriptUrl, syncNow]);
 
   const promptInstallPwa = useCallback(async () => {
     if (!installPrompt) return false;
@@ -1453,6 +1476,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const mutatePendingOrderItems = useCallback(
     (orderId: string, transform: (items: OrderItem[]) => OrderItem[]) => {
+      if (loadClientSnapshot().settings.businessOpen === false) return;
       markLocalOrderTouched(orderId);
       const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
@@ -1536,6 +1560,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         Pick<Order, "paymentMethod" | "customerName" | "whatsappNumber" | "notes">
       >
     ) => {
+      if (loadClientSnapshot().settings.businessOpen === false) return;
       markLocalOrderTouched(orderId);
       const nowIso = new Date().toISOString();
       updateStoreState((curr) => ({
@@ -1584,6 +1609,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const deletePendingOrder = useCallback(
     (orderId: string) => {
+      if (loadClientSnapshot().settings.businessOpen === false) return;
       markLocalOrderTouched(orderId);
       const pendingTimer = orderDebounceRef.current.get(orderId);
       if (pendingTimer) {
@@ -1626,6 +1652,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const markOrderAsPaid = useCallback(
     async (orderId: string): Promise<Order | undefined> => {
+      const snap = loadClientSnapshot();
+      if (snap.settings.businessOpen === false) return undefined;
       markLocalOrderTouched(orderId);
       const pendingTimer = orderDebounceRef.current.get(orderId);
       if (pendingTimer) {
@@ -1633,7 +1661,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         orderDebounceRef.current.delete(orderId);
       }
 
-      const snap = loadClientSnapshot();
       const target = snap.orders.find((o) => o.id === orderId);
       if (!target) return undefined;
 
@@ -1774,6 +1801,94 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       );
     }
   }, []);
+
+  const closeBusiness = useCallback(async (): Promise<boolean> => {
+    setIsBusinessToggling(true);
+    try {
+      // Flush any debounced local order edits right before closing
+      const debouncedIds = Array.from(orderDebounceRef.current.keys());
+      for (const orderId of debouncedIds) {
+        const timer = orderDebounceRef.current.get(orderId);
+        if (timer) clearTimeout(timer);
+        orderDebounceRef.current.delete(orderId);
+        const latest = loadClientSnapshot().orders.find((o) => o.id === orderId);
+        if (latest) {
+          await pushOrderUp(latest);
+        }
+      }
+
+      const snap = loadClientSnapshot();
+      const scriptUrl = snap.settings.googleScriptUrl.trim();
+      if (scriptUrl && typeof navigator !== "undefined" && navigator.onLine) {
+        const unsynced = [
+          ...snap.orders.filter((o) => o.sheetSyncStatus !== "synced"),
+          ...snap.archivedOrders.filter(
+            (o) =>
+              o.sheetSyncStatus !== "synced" &&
+              !snap.orders.some((live) => live.id === o.id)
+          ),
+        ];
+        for (const o of unsynced) {
+          await pushOrderUp(o);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      let updatedSettings!: AppSettings;
+      updateStoreState((curr) => {
+        updatedSettings = {
+          ...curr.settings,
+          businessOpen: false,
+          configUpdatedAt: nowIso,
+        };
+        return {
+          ...curr,
+          settings: updatedSettings,
+        };
+      });
+
+      if (scriptUrl && typeof navigator !== "undefined" && navigator.onLine) {
+        await syncSettingsToSheet(scriptUrl, updatedSettings);
+      }
+
+      setLiveSyncStatus((prev) => ({
+        ...prev,
+        state: "paused",
+        message: "Business closed — live polling paused (12 AM reset active)",
+      }));
+      return true;
+    } finally {
+      setIsBusinessToggling(false);
+    }
+  }, [pushOrderUp]);
+
+  const openBusiness = useCallback(async (): Promise<boolean> => {
+    setIsBusinessToggling(true);
+    try {
+      const nowIso = new Date().toISOString();
+      let updatedSettings!: AppSettings;
+      updateStoreState((curr) => {
+        updatedSettings = {
+          ...curr.settings,
+          businessOpen: true,
+          configUpdatedAt: nowIso,
+        };
+        return {
+          ...curr,
+          settings: updatedSettings,
+        };
+      });
+
+      const scriptUrl = updatedSettings.googleScriptUrl.trim();
+      if (scriptUrl && typeof navigator !== "undefined" && navigator.onLine) {
+        await syncSettingsToSheet(scriptUrl, updatedSettings);
+        await syncNow({ force: true });
+      }
+      return true;
+    } finally {
+      setIsBusinessToggling(false);
+    }
+  }, [syncNow]);
 
   const login = useCallback(
     (username: string, password: string, rememberDevice = false) => {
@@ -1954,12 +2069,25 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [settings.nextOrderSequence]
   );
 
+  const effectiveLiveSyncStatus = useMemo<LiveSyncStatus>(() => {
+    if (hydrated && !isBusinessOpen) {
+      return {
+        ...liveSyncStatus,
+        state: "paused",
+        message: "Business closed — live polling paused (12 AM reset active)",
+      };
+    }
+    return liveSyncStatus;
+  }, [hydrated, isBusinessOpen, liveSyncStatus]);
+
   const value: CafeStoreContextValue = {
     hydrated,
     mountedAtMs,
     isAuthenticated,
     authUser,
     businessDate,
+    businessOpen: isBusinessOpen,
+    isBusinessToggling,
     menuItems,
     favourites,
     orders: visibleOrders,
@@ -1972,9 +2100,11 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     nextOrderNumber,
     canInstallPwa: Boolean(installPrompt) && !isStandalone,
     isStandalone,
-    liveSyncStatus,
+    liveSyncStatus: effectiveLiveSyncStatus,
     promptInstallPwa,
     syncNow,
+    openBusiness,
+    closeBusiness,
     addMenuItem,
     updateMenuItem,
     deleteMenuItem,

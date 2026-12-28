@@ -15,6 +15,7 @@ import {
   Smartphone,
   Upload,
 } from "lucide-react";
+import { BusinessToggleButton } from "@/components/BusinessStatusControls";
 import { withBasePath } from "@/lib/basePath";
 import { formatOrderNumber } from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
@@ -42,6 +43,8 @@ interface SettingsDraft {
 
 export default function SettingsPage() {
   const {
+    hydrated,
+    businessOpen,
     settings,
     authUser,
     logout,
@@ -425,27 +428,38 @@ export default function SettingsPage() {
 
         {/* Google Sheets Backend Ledger Integration */}
         <section className="space-y-4 rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] p-5 shadow-soft">
-          <div>
-            <h2 className="text-base font-extrabold text-[#590505]">
-              2-Workbook Google Sheets Sync &amp; Archive (Phase 7 &amp; 8)
-            </h2>
-            <p className="mt-1 text-xs text-[#6E4B43]">
-              <strong>Workbook 1</strong> handles cross-device live sync, 12:00 AM
-              daily Orders &amp; Billing reset, Order History, and Daily/Weekly
-              Analytics. At month-end, finished months move automatically to{" "}
-              <strong>Workbook 2</strong> (monthly tabs like <code>Dec 2026</code>
-              ) for Monthly/Yearly Analytics and clear from Workbook 1.
-            </p>
-            {settings.googleScriptUrl && (
-              <p className="mt-1.5 font-mono text-[11px] font-bold text-[#0B5C45]">
-                Sync Status:{" "}
-                {liveSyncStatus.state === "syncing"
-                  ? "Syncing..."
-                  : liveSyncStatus.lastSyncedAt
-                  ? `Live (${liveSyncStatus.lastSyncedAt})`
-                  : "Ready"}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-extrabold text-[#590505]">
+                2-Workbook Google Sheets Sync &amp; Archive (Phase 7 &amp; 8)
+              </h2>
+              <p className="mt-1 text-xs text-[#6E4B43]">
+                <strong>Workbook 1</strong> handles cross-device live sync, 12:00 AM
+                daily Orders &amp; Billing reset, Order History, and Daily/Weekly
+                Analytics. At month-end, finished months move automatically to{" "}
+                <strong>Workbook 2</strong> (monthly tabs like <code>Dec 2026</code>
+                ) for Monthly/Yearly Analytics and clear from Workbook 1.
               </p>
-            )}
+              {settings.googleScriptUrl && (
+                <p
+                  className={`mt-1.5 font-mono text-[11px] font-bold ${
+                    !hydrated || businessOpen
+                      ? "text-[#0B5C45]"
+                      : "text-[#B91C1C]"
+                  }`}
+                >
+                  Sync Status:{" "}
+                  {hydrated && !businessOpen
+                    ? "Paused — Business Closed (12 AM reset active)"
+                    : liveSyncStatus.state === "syncing"
+                    ? "Syncing..."
+                    : liveSyncStatus.lastSyncedAt
+                    ? `Live (${liveSyncStatus.lastSyncedAt})`
+                    : "Ready"}
+                </p>
+              )}
+            </div>
+            {hydrated && <BusinessToggleButton variant="compact" />}
           </div>
 
           <div>

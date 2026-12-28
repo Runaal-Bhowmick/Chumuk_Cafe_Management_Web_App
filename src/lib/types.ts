@@ -69,6 +69,7 @@ export interface AppSettings {
   archiveSpreadsheetInput: string;
   nextOrderSequence: number;
   configUpdatedAt: string;
+  businessOpen?: boolean;
   authUsername?: string;
   authPassword?: string;
 }

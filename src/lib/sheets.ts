@@ -135,6 +135,7 @@ export async function syncSettingsToSheet(
       defaultCountryCode: settings.defaultCountryCode,
       archiveSpreadsheetInput: settings.archiveSpreadsheetInput,
       nextOrderSequence: settings.nextOrderSequence,
+      businessOpen: settings.businessOpen !== false,
       configUpdatedAt: settings.configUpdatedAt,
     },
   });

@@ -11,6 +11,10 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import {
+  BusinessClosedNotice,
+  BusinessToggleButton,
+} from "@/components/BusinessStatusControls";
 import { OrderBuilder } from "@/components/OrderBuilder";
 import { formatCurrency } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
@@ -18,6 +22,7 @@ import { useCafeStore } from "@/lib/store";
 export default function HomePage() {
   const {
     hydrated,
+    businessOpen,
     settings,
     todayRevenue,
     todayCompletedCount,
@@ -28,7 +33,9 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchActive, setSearchActive] = useState(false);
 
-  const showInlineOrdering = searchActive || searchQuery.trim().length > 0;
+  const isStoreClosed = hydrated && !businessOpen;
+  const showInlineOrdering =
+    !isStoreClosed && (searchActive || searchQuery.trim().length > 0);
 
   return (
     <div className="space-y-6">
@@ -39,15 +46,23 @@ export default function HomePage() {
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6E4B43]" />
             <input
               type="search"
-              value={searchQuery}
-              onFocus={() => setSearchActive(true)}
+              disabled={isStoreClosed}
+              value={isStoreClosed ? "" : searchQuery}
+              onFocus={() => {
+                if (!isStoreClosed) setSearchActive(true);
+              }}
               onChange={(e) => {
+                if (isStoreClosed) return;
                 setSearchQuery(e.target.value);
                 if (!searchActive) setSearchActive(true);
               }}
-              placeholder="Search dishes to start an order"
+              placeholder={
+                isStoreClosed
+                  ? "Business closed — tap Open Business to start orders"
+                  : "Search dishes to start an order"
+              }
               aria-label="Global Search Bar"
-              className="w-full rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] py-3.5 pl-12 pr-11 text-base font-medium text-[#2D0A0A] placeholder:text-[#96736A] shadow-soft focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+              className="w-full rounded-2xl border border-[#E5D1C1] bg-[#FFF9F2] py-3.5 pl-12 pr-11 text-base font-medium text-[#2D0A0A] placeholder:text-[#96736A] shadow-soft focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15 disabled:cursor-not-allowed disabled:bg-[#F2DFCF]/60 disabled:opacity-70"
             />
             {searchQuery && (
               <button
@@ -82,11 +97,18 @@ export default function HomePage() {
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#D4802A]/35 bg-[#590505] px-3 py-1">
-              <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
-                Today&apos;s sales
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#D4802A]/35 bg-[#590505] px-3 py-1">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isStoreClosed ? "bg-[#F59E0B]" : "bg-[#10B981]"
+                  }`}
+                />
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
+                  {isStoreClosed ? "Business Closed" : "Today's sales"}
+                </span>
+              </div>
+              {hydrated && <BusinessToggleButton variant="hero" />}
             </div>
             <p className="mt-3 font-mono text-4xl font-extrabold tracking-tight text-[#FBE5C8] sm:text-5xl">
               {hydrated
@@ -126,8 +148,15 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Phase 3 Interactive Ordering activated directly from Home's Global Search Bar */}
-      {showInlineOrdering ? (
+      {/* Phase 3 Interactive Ordering OR Closed Lock OR Three Primary Action Buttons */}
+      {isStoreClosed ? (
+        <section
+          key="home-closed-scene"
+          aria-label="Business Closed Notice"
+        >
+          <BusinessClosedNotice showReportLinks />
+        </section>
+      ) : showInlineOrdering ? (
         <section
           key="home-ordering-scene"
           aria-label="Quick Order Search & Builder"

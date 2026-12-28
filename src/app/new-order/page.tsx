@@ -3,11 +3,13 @@
 import React from "react";
 import Link from "next/link";
 import { ReceiptText } from "lucide-react";
+import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { OrderBuilder } from "@/components/OrderBuilder";
 import { useCafeStore } from "@/lib/store";
 
 export default function NewOrderPage() {
-  const { pendingOrders } = useCafeStore();
+  const { hydrated, businessOpen, pendingOrders } = useCafeStore();
+  const isStoreClosed = hydrated && !businessOpen;
 
   return (
     <div className="space-y-5">
@@ -29,7 +31,14 @@ export default function NewOrderPage() {
         </Link>
       </div>
 
-      <OrderBuilder showSearchInput autoFocusSearch />
+      {isStoreClosed ? (
+        <BusinessClosedNotice
+          title="Ordering Paused (Business Closed)"
+          description="Live syncing and order creation are stopped while Business is Closed. Tap Open Business to resume taking orders."
+        />
+      ) : (
+        <OrderBuilder showSearchInput autoFocusSearch />
+      )}
     </div>
   );
 }
