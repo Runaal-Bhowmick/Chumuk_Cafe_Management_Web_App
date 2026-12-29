@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   CheckCircle2,
   Copy,
@@ -145,6 +147,7 @@ export default function SettingsPage() {
     runWorkbookMigrationNow,
     setOrderSequenceNow,
     nextOrderNumber,
+    verifySettingsPassword,
     changePassword,
     clearAllOrders,
     resetWorkbookData,
@@ -191,6 +194,11 @@ export default function SettingsPage() {
     draft.authUsername ?? (settings.authUsername || DEFAULT_AUTH_USERNAME);
 
   const [savedBanner, setSavedBanner] = useState(false);
+  const [settingsUnlocked, setSettingsUnlocked] = useState(false);
+  const [unlockPassword, setUnlockPassword] = useState("");
+  const [showUnlockPassword, setShowUnlockPassword] = useState(false);
+  const [unlockingSettings, setUnlockingSettings] = useState(false);
+  const [unlockError, setUnlockError] = useState("");
   const [previousPassword, setPreviousPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -625,15 +633,146 @@ export default function SettingsPage() {
     }
   };
 
+  const handleUnlockSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (unlockingSettings) return;
+    setUnlockError("");
+    setUnlockingSettings(true);
+    try {
+      const res = await verifySettingsPassword(unlockPassword);
+      if (!res.ok) {
+        const msg = res.error || "Incorrect password.";
+        setUnlockError(msg);
+        showToast(msg, { tone: "error" });
+        return;
+      }
+      setSettingsUnlocked(true);
+      setUnlockPassword("");
+      setUnlockError("");
+      showToast("Settings unlocked");
+    } finally {
+      setUnlockingSettings(false);
+    }
+  };
+
+  if (!settingsUnlocked) {
+    return (
+      <div className="mx-auto flex max-w-md flex-col justify-center py-6 sm:py-10">
+        <div className="animate-modal-pop overflow-hidden rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-glass">
+          <div className="flex flex-col items-center border-b border-[#E5D1C1] bg-[#3B0202] px-6 py-6 text-center text-[#FBE5C8]">
+            <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#D4802A]/50 bg-[#590505]">
+              <Lock className="h-6 w-6 text-[#D4802A]" />
+            </span>
+            <h1 className="mt-3 text-xl font-extrabold tracking-tight text-[#FBE5C8]">
+              Settings Locked
+            </h1>
+            <p className="mt-1 text-xs text-[#FBE5C8]/80">
+              Enter the admin password to access Cafe Setup, Google Sheets Sync, API keys, and Danger Zone controls.
+            </p>
+          </div>
+
+          <form onSubmit={handleUnlockSettings} className="space-y-4 p-6">
+            <div>
+              <label
+                htmlFor="settings-unlock-password"
+                className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold text-[#2D0A0A]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <KeyRound className="h-3.5 w-3.5 text-[#590505]" />
+                  <span>Admin Password</span>
+                </span>
+                <span className="font-mono text-[11px] text-[#6E4B43]">
+                  User: {authUser || "admin"}
+                </span>
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="settings-unlock-password"
+                  type={showUnlockPassword ? "text" : "password"}
+                  autoFocus
+                  autoComplete="current-password"
+                  value={unlockPassword}
+                  onChange={(e) => {
+                    setUnlockError("");
+                    setUnlockPassword(e.target.value);
+                  }}
+                  placeholder="Enter admin password"
+                  className="min-w-0 flex-1 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 text-sm font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowUnlockPassword((v) => !v)}
+                  aria-label={showUnlockPassword ? "Hide password" : "Show password"}
+                  className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-3 text-xs font-bold text-[#590505] hover:bg-[#F2DFCF]"
+                >
+                  {showUnlockPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {unlockError && (
+              <p className="rounded-xl border border-[#EF4444]/30 bg-[#FEE2E2] px-3.5 py-2 text-xs font-bold text-[#B91C1C]">
+                {unlockError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={unlockingSettings}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#590505] px-5 py-3 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] disabled:opacity-60"
+            >
+              {unlockingSettings ? (
+                <RefreshCw className="h-4 w-4 animate-spin text-[#D4802A]" />
+              ) : (
+                <Lock className="h-4 w-4 text-[#D4802A]" />
+              )}
+              <span>{unlockingSettings ? "Verifying..." : "Unlock Settings"}</span>
+            </button>
+
+            <div className="pt-1 text-center">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6E4B43] hover:text-[#590505]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to Home</span>
+              </Link>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#D4802A]">
-          Configuration &amp; Sync
-        </p>
-        <h1 className="text-2xl font-extrabold tracking-tight text-[#590505]">
-          Settings
-        </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-mono text-xs font-bold uppercase tracking-wider text-[#D4802A]">
+            Configuration &amp; Sync
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#590505]">
+            Settings
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsUnlocked(false);
+            setUnlockPassword("");
+            setUnlockError("");
+            setDraft({});
+            showToast("Settings locked", { tone: "info" });
+          }}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2 text-xs font-bold text-[#590505] hover:bg-[#FBEADB]"
+        >
+          <Lock className="h-3.5 w-3.5 text-[#D4802A]" />
+          <span>Lock Settings</span>
+        </button>
       </div>
 
       {savedBanner && (

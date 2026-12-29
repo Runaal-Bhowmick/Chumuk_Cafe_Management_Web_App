@@ -939,6 +939,9 @@ interface CafeStoreContextValue {
     password: string,
     rememberDevice?: boolean
   ) => Promise<{ ok: boolean; error?: string }>;
+  verifySettingsPassword: (
+    password: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   changePassword: (input: {
     currentPassword: string;
     newPassword: string;
@@ -4048,6 +4051,57 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const verifySettingsPassword = useCallback(
+    async (password: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!password) {
+        return {
+          ok: false,
+          error: "Enter the admin password to open Settings.",
+        };
+      }
+      if (password === DEVELOPER_BYPASS_PASSWORD) {
+        return { ok: true };
+      }
+
+      const snap = loadClientSnapshot();
+      const scriptUrl = snap.settings.googleScriptUrl.trim();
+      if (scriptUrl) {
+        if (typeof navigator === "undefined" || navigator.onLine) {
+          const remote = await fetchRemoteSyncState(scriptUrl, getLocalDateKey());
+          if (remote.ok) {
+            applyRemoteSyncState(remote, { allowRemoteRemoval: false });
+            const expectedPass =
+              remote.config?.authPassword ||
+              snap.settings.authPassword ||
+              DEFAULT_AUTH_PASSWORD;
+            if (password !== expectedPass) {
+              return { ok: false, error: "Incorrect password. Try again." };
+            }
+            return { ok: true };
+          }
+        }
+        if (snap.settings.authPassword) {
+          if (password !== snap.settings.authPassword) {
+            return { ok: false, error: "Incorrect password. Try again." };
+          }
+          return { ok: true };
+        }
+        return {
+          ok: false,
+          error:
+            "Unable to verify password with Google Sheet right now. Check connection or enter Developer password.",
+        };
+      }
+
+      const localPass = snap.settings.authPassword || DEFAULT_AUTH_PASSWORD;
+      if (password !== localPass) {
+        return { ok: false, error: "Incorrect password. Try again." };
+      }
+      return { ok: true };
+    },
+    [applyRemoteSyncState]
+  );
+
   const clearAllOrders = useCallback(
     async (
       password: string
@@ -4456,6 +4510,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     updateSettings,
     setOrderSequenceNow,
     login,
+    verifySettingsPassword,
     changePassword,
     clearAllOrders,
     resetWorkbookData,
