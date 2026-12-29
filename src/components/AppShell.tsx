@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -27,6 +27,18 @@ import { OpeningIntro } from "./OpeningIntro";
 import { useToast } from "./ToastProvider";
 
 const NAV_LINKS = [
+  {
+    href: "/",
+    label: "Home",
+    subtitle: "Dashboard, daily sales & quick actions",
+    icon: Home,
+  },
+  {
+    href: "/new-order",
+    label: "New Order",
+    subtitle: "Quick items, search & continuous ID",
+    icon: Plus,
+  },
   {
     href: "/orders",
     label: "Orders & Billing",
@@ -89,13 +101,74 @@ const DESKTOP_TABS = [
   { href: "/favourites", label: "Favourites", icon: Star },
 ] as const;
 
+function normalizeRoutePath(path?: string | null): string {
+  if (!path || path === "/") return "/";
+  return path.replace(/\/+$/, "") || "/";
+}
+
+function isRouteActive(currentPath: string, href: string): boolean {
+  return normalizeRoutePath(currentPath) === normalizeRoutePath(href);
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const normalizedPathname = normalizeRoutePath(pathname);
   const [introDone, setIntroDone] = useState(false);
-  const [drawerOpenPath, setDrawerOpenPath] = useState<string | null>(null);
-  const drawerOpen = drawerOpenPath === pathname;
-  const setDrawerOpen = (open: boolean) =>
-    setDrawerOpenPath(open ? pathname : null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pendingDrawerHref, setPendingDrawerHref] = useState<string | null>(null);
+  const closeDrawerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const drawerPillRef = useRef<HTMLDivElement | null>(null);
+  const drawerLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const desktopPillRef = useRef<HTMLDivElement | null>(null);
+  const desktopLinkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+
+  const effectiveDrawerHref = pendingDrawerHref ?? normalizedPathname;
+
+  const openDrawer = useCallback(() => {
+    if (closeDrawerTimerRef.current) {
+      clearTimeout(closeDrawerTimerRef.current);
+      closeDrawerTimerRef.current = null;
+    }
+    setPendingDrawerHref(null);
+    setDrawerOpen(true);
+  }, []);
+
+  const closeDrawerNow = useCallback(() => {
+    if (closeDrawerTimerRef.current) {
+      clearTimeout(closeDrawerTimerRef.current);
+      closeDrawerTimerRef.current = null;
+    }
+    setPendingDrawerHref(null);
+    setDrawerOpen(false);
+  }, []);
+
+  const handleDrawerLinkClick = useCallback(
+    (href: string) => {
+      const targetPath = normalizeRoutePath(href);
+      if (targetPath === normalizedPathname) {
+        closeDrawerNow();
+        return;
+      }
+      if (closeDrawerTimerRef.current) {
+        clearTimeout(closeDrawerTimerRef.current);
+      }
+      setPendingDrawerHref(targetPath);
+      closeDrawerTimerRef.current = setTimeout(() => {
+        closeDrawerTimerRef.current = null;
+        setPendingDrawerHref(null);
+        setDrawerOpen(false);
+      }, 260);
+    },
+    [closeDrawerNow, normalizedPathname]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (closeDrawerTimerRef.current) {
+        clearTimeout(closeDrawerTimerRef.current);
+      }
+    };
+  }, []);
   const {
     hydrated,
     isAuthenticated,
@@ -142,13 +215,89 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!drawerOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawerOpenPath(null);
+      if (e.key === "Escape") closeDrawerNow();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
+  }, [closeDrawerNow, drawerOpen]);
+
+  useEffect(() => {
+    if (!hydrated || !isAuthenticated) return;
+
+    const syncPills = () => {
+      const dPill = drawerPillRef.current;
+      const dTarget = drawerLinkRefs.current[effectiveDrawerHref];
+      if (dPill) {
+        if (dTarget) {
+          dPill.style.opacity = "1";
+          dPill.style.height = `${dTarget.offsetHeight}px`;
+          dPill.style.transform = `translate3d(0, ${dTarget.offsetTop}px, 0)`;
+        } else {
+          dPill.style.opacity = "0";
+        }
+      }
+
+      const topPill = desktopPillRef.current;
+      const activeTopHref = pendingDrawerHref ?? normalizedPathname;
+      const topTarget = desktopLinkRefs.current[activeTopHref];
+      if (topPill) {
+        if (topTarget && topTarget.offsetWidth > 0) {
+          topPill.style.opacity = "1";
+          topPill.style.width = `${topTarget.offsetWidth}px`;
+          topPill.style.height = `${topTarget.offsetHeight}px`;
+          topPill.style.transform = `translate3d(${topTarget.offsetLeft}px, ${topTarget.offsetTop}px, 0)`;
+        } else {
+          topPill.style.opacity = "0";
+        }
+      }
+    };
+
+    syncPills();
+    const raf = requestAnimationFrame(syncPills);
+    const ro =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncPills) : null;
+    if (ro) {
+      const dTarget = drawerLinkRefs.current[effectiveDrawerHref];
+      if (dTarget) ro.observe(dTarget);
+      const topTarget = desktopLinkRefs.current[pendingDrawerHref ?? normalizedPathname];
+      if (topTarget) ro.observe(topTarget);
+    }
+    window.addEventListener("resize", syncPills);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.removeEventListener("resize", syncPills);
+    };
+  }, [
+    drawerOpen,
+    effectiveDrawerHref,
+    hydrated,
+    isAuthenticated,
+    normalizedPathname,
+    pendingDrawerHref,
+    pendingOrders.length,
+    unpaidCustomerCount,
+  ]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const activeEl = drawerLinkRefs.current[effectiveDrawerHref];
+    if (activeEl) {
+      activeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [drawerOpen, effectiveDrawerHref]);
 
   const isPublicInvoiceRoute = pathname.startsWith("/invoice");
+  const activeBottomHref = pendingDrawerHref ?? normalizedPathname;
+  const matchedBottomIdx = TABS.findIndex((t) =>
+    isRouteActive(activeBottomHref, t.href)
+  );
+  const activeBottomIdx =
+    drawerOpen && pendingDrawerHref === null
+      ? 4
+      : matchedBottomIdx >= 0
+        ? matchedBottomIdx
+        : 4;
 
   return (
     <>
@@ -178,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Left: Hamburger Menu */}
           <button
             type="button"
-            onClick={() => setDrawerOpen(true)}
+            onClick={openDrawer}
             aria-label="Open menu"
             className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] transition-colors hover:border-[#590505]/40 hover:bg-[#FBEADB] active:scale-[0.98]"
           >
@@ -213,16 +362,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </Link>
 
-          <nav aria-label="Primary" className="ml-auto mr-2 hidden items-center gap-1 md:flex">
-            {DESKTOP_TABS.map((t) => (
-              <Link key={t.href} href={t.href} aria-current={pathname === t.href ? "page" : undefined}
-                className={`rounded-full px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${pathname === t.href ? "bg-[#590505] text-[#FBE5C8] shadow-soft" : "text-[#590505] hover:bg-[#F2DFCF]"}`}>
-                {t.label}
-                {t.href === "/orders" && pendingOrders.length > 0 && (
-                  <span className="ml-1.5 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
-                )}
-              </Link>
-            ))}
+          <nav aria-label="Primary" className="relative ml-auto mr-2 hidden items-center gap-1 md:flex">
+            <div
+              ref={desktopPillRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0 top-0 z-0 rounded-full bg-[#590505] shadow-soft opacity-0 transition-[transform,width,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+            />
+            {DESKTOP_TABS.map((t) => {
+              const activeDesktopHref = pendingDrawerHref ?? normalizedPathname;
+              const isDesktopActive = isRouteActive(activeDesktopHref, t.href);
+              return (
+                <Link
+                  key={t.href}
+                  ref={(el) => {
+                    desktopLinkRefs.current[normalizeRoutePath(t.href)] = el;
+                  }}
+                  href={t.href}
+                  aria-current={isDesktopActive ? "page" : undefined}
+                  className={`relative z-10 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors duration-200 ${
+                    isDesktopActive
+                      ? "text-[#FBE5C8]"
+                      : "text-[#590505] hover:bg-[#F2DFCF]"
+                  }`}
+                >
+                  {t.label}
+                  {t.href === "/orders" && pendingOrders.length > 0 && (
+                    <span className="ml-1.5 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">
+                      {pendingOrders.length}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </nav>
 
           {/* Right: Dark / Light Mode Circular Toggle */}
@@ -245,7 +416,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Backdrop */}
         <div
           aria-hidden="true"
-          onClick={() => setDrawerOpen(false)}
+          onClick={closeDrawerNow}
           className={`fixed inset-0 bg-[#3B0202]/50 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${
             drawerOpen ? "opacity-100" : "opacity-0"
           }`}
@@ -278,7 +449,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <button
               type="button"
-              onClick={() => setDrawerOpen(false)}
+              onClick={closeDrawerNow}
               aria-label="Close menu"
               className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-[#FBE5C8] hover:bg-white/10"
             >
@@ -286,11 +457,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
 
-          <nav className="flex-1 overflow-y-auto px-3 py-4">
-            <ul className="space-y-1.5">
+          <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Hamburger Menu Navigation">
+            <ul className="relative space-y-1.5">
+              <div
+                ref={drawerPillRef}
+                aria-hidden="true"
+                data-testid="drawer-tab-pill-glide"
+                className="pointer-events-none absolute inset-x-0 top-0 z-0 rounded-2xl bg-[#590505] shadow-soft opacity-0 transition-[transform,height,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+              />
               {NAV_LINKS.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href;
+                const active = isRouteActive(effectiveDrawerHref, item.href);
                 const showPendingBadge =
                   item.href === "/orders" && pendingOrders.length > 0;
                 const showCreditsBadge =
@@ -298,17 +475,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 return (
                   <li key={item.href}>
                     <Link
+                      ref={(el) => {
+                        drawerLinkRefs.current[normalizeRoutePath(item.href)] = el;
+                      }}
                       href={item.href}
-                      onClick={() => setDrawerOpen(false)}
-                      className={`flex items-center justify-between rounded-2xl px-3.5 py-3 transition-all duration-200 ${
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => handleDrawerLinkClick(item.href)}
+                      className={`relative z-10 flex items-center justify-between rounded-2xl px-3.5 py-2.5 transition-colors duration-200 ${
                         active
-                          ? "bg-[#590505] text-[#FBE5C8] shadow-soft"
-                          : "text-[#2D0A0A] hover:translate-x-0.5 hover:bg-[#FBEADB]"
+                          ? "text-[#FBE5C8]"
+                          : "text-[#2D0A0A] hover:bg-[#FBEADB]"
                       }`}
                     >
                       <div className="flex items-center gap-3">
                         <Icon
-                          className={`h-5 w-5 shrink-0 ${
+                          className={`h-5 w-5 shrink-0 transition-colors duration-200 ${
                             active ? "text-[#D4802A]" : "text-[#590505]"
                           }`}
                         />
@@ -317,7 +498,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             {item.label}
                           </p>
                           <p
-                            className={`text-xs ${
+                            className={`text-xs transition-colors duration-200 ${
                               active ? "text-[#FBE5C8]/80" : "text-[#6E4B43]"
                             }`}
                           >
@@ -348,12 +529,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="border-t border-[#E5D1C1] bg-[#FBEADB] px-5 py-3.5 text-center space-y-2.5">
             <BusinessToggleButton
               variant="drawer"
-              onAfterToggle={() => setDrawerOpen(false)}
+              onAfterToggle={closeDrawerNow}
             />
             <button
               type="button"
               onClick={() => {
-                setDrawerOpen(false);
+                closeDrawerNow();
                 logout();
                 showToast("Signed out cleanly", { tone: "info" });
               }}
@@ -386,27 +567,67 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </footer>
       </main>
 
-      {/* Mobile bottom tab bar */}
-      <nav aria-label="Tabs" className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E5D1C1] bg-[#FFF9F2] pb-[env(safe-area-inset-bottom)] md:hidden">
-        {TABS.map((t) => {
+      {/* Mobile bottom tab bar with horizontal Tab Pill Glide */}
+      <nav
+        aria-label="Tabs"
+        className="no-print fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-[#E5D1C1] bg-[#FFF9F2] pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        <div
+          aria-hidden="true"
+          data-testid="bottom-tab-pill-glide"
+          className="pointer-events-none absolute inset-y-0 left-0 z-0 flex w-1/5 items-start justify-center pt-2 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+          style={{ transform: `translate3d(${activeBottomIdx * 100}%, 0, 0)` }}
+        >
+          <span className="h-8 w-14 rounded-full bg-[#590505] shadow-soft" />
+        </div>
+        {TABS.map((t, idx) => {
           const Icon = t.icon;
-          const active = pathname === t.href;
+          const active = activeBottomIdx === idx;
           const primary = t.href === "/new-order";
           return (
-            <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-              className={`relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold ${active ? "text-[#590505]" : "text-[#6E4B43]"}`}>
-              <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ${primary ? "bg-[#590505] text-[#FBE5C8] shadow-soft" : active ? "bg-[#F2DFCF] scale-105" : ""}`}>
+            <Link
+              key={t.href}
+              href={t.href}
+              aria-current={active ? "page" : undefined}
+              className={`relative z-10 flex h-16 flex-col items-center justify-start gap-1 pt-2 text-xs font-semibold transition-colors duration-200 ${
+                active ? "font-bold text-[#590505]" : "text-[#6E4B43]"
+              }`}
+            >
+              <span
+                className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${
+                  active
+                    ? "text-[#FBE5C8]"
+                    : primary
+                      ? "border border-[#D4802A]/45 bg-[#FDECD7] text-[#590505]"
+                      : ""
+                }`}
+              >
                 <Icon className="h-5 w-5" />
               </span>
               {t.label}
               {t.href === "/orders" && pendingOrders.length > 0 && (
-                <span className="absolute right-3 top-1 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">{pendingOrders.length}</span>
+                <span className="absolute right-3 top-1 rounded-full bg-[#D4802A] px-1.5 text-xs text-[#3B0202]">
+                  {pendingOrders.length}
+                </span>
               )}
             </Link>
           );
         })}
-        <button type="button" onClick={() => setDrawerOpen(true)} className="flex h-16 flex-col items-center justify-center gap-1 text-xs font-semibold text-[#6E4B43]">
-          <span className="flex h-8 w-14 items-center justify-center"><Menu className="h-5 w-5" /></span>
+        <button
+          type="button"
+          onClick={openDrawer}
+          aria-expanded={drawerOpen}
+          className={`relative z-10 flex h-16 flex-col items-center justify-start gap-1 pt-2 text-xs font-semibold transition-colors duration-200 ${
+            activeBottomIdx === 4 ? "font-bold text-[#590505]" : "text-[#6E4B43]"
+          }`}
+        >
+          <span
+            className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${
+              activeBottomIdx === 4 ? "text-[#FBE5C8]" : ""
+            }`}
+          >
+            <Menu className="h-5 w-5" />
+          </span>
           More
         </button>
       </nav>

@@ -135,7 +135,6 @@ export interface RemoteSyncState {
   menuItems: MenuItem[];
   favouriteCustomers?: FavouriteCustomer[];
   deletedOrderIds?: Record<string, string>;
-  deletedCreditIds?: Record<string, string>;
   config?: Partial<AppSettings>;
   archiveMessage?: string;
   error?: string;

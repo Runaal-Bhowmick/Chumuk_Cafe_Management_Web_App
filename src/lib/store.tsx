@@ -2021,7 +2021,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
         // Merge unpaidCredits (never resets automatically; persists across midnight & month-end until manually deleted/cleared)
         const hasRemoteCreditsArray = Array.isArray(remote.unpaidCredits);
-        const deletedCreditIds = remote.deletedCreditIds || {};
         const creditMap = new Map<string, CreditEntry>();
         const pendingCreditSet = new Set(creditDebounceRef.current.keys());
         for (const id of inFlightCreditIdsRef.current) {
@@ -2030,18 +2029,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
         for (const rawRemoteCredit of remote.unpaidCredits || []) {
           const rc = normalizeRemoteCredit(rawRemoteCredit);
-          const cDelAt = deletedCreditIds[rc.id];
-          if (rc.deleted || (cDelAt && cDelAt >= rc.updatedAt)) {
+          if (rc.deleted) {
             continue;
           }
           creditMap.set(rc.id, rc);
         }
 
         for (const lc of working.unpaidCredits) {
-          const cDelAt = deletedCreditIds[lc.id];
-          if (cDelAt && cDelAt >= lc.updatedAt) {
-            continue;
-          }
           const rc = creditMap.get(lc.id);
           if (!rc) {
             const remotelyRemovedAfterSync =
@@ -2198,7 +2192,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           menuItems: snap.allMenuItems,
           favouriteCustomers: snap.allFavourites,
           orders: snap.orders,
-          credits: snap.unpaidCredits,
+          credits: snap.unpaidCredits.filter((c) => c.sheetSyncStatus !== "synced"),
         });
         if (pushRes.ok) {
           didInitialPushRef.current = scriptUrl;

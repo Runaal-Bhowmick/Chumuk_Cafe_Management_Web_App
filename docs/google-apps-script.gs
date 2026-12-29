@@ -629,6 +629,24 @@ function writeConfigMap_(updates) {
   }
 }
 
+function removeConfigKeys_(keys) {
+  if (!Array.isArray(keys) || keys.length === 0) return;
+  var sheet = getOrCreateSheet_(SHEETS.CONFIG, CONFIG_HEADERS);
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return;
+  var targetSet = {};
+  for (var i = 0; i < keys.length; i++) {
+    targetSet[String(keys[i])] = true;
+  }
+  var vals = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  for (var r = vals.length - 1; r >= 0; r--) {
+    var k = String(vals[r][0] || "").trim();
+    if (k && targetSet[k]) {
+      deleteSheetRowSafely_(sheet, r + 2, CONFIG_HEADERS.length);
+    }
+  }
+}
+
 function writeFormattedRow_(sheet, rowIndex, headersLen, rowValues, formatFn) {
   if (sheet && typeof sheet.getRange === "function") {
     if (typeof sheet.getMaxRows === "function" && rowIndex > sheet.getMaxRows()) {
@@ -654,9 +672,22 @@ function appendFormattedRow_(sheet, headersLen, rowValues, formatFn) {
 }
 
 function appendSalesLedgerIfMissing_(order) {
+  if (!order) return false;
+  var hasRawOrderId = Boolean(
+    String(order.orderNumber || order.id || "").trim() || Number(order.orderSequence || 0) > 0
+  );
+  var hasItemsOrCustomer = Boolean(
+    (Array.isArray(order.items) && order.items.length > 0) ||
+      String(order.customerName || "").trim() ||
+      String(order.itemizedList || "").trim()
+  );
+  if (!hasRawOrderId && !hasItemsOrCustomer) {
+    return false;
+  }
   var sheet = getOrCreateSheet_(SHEETS.SALES, SALES_HEADERS);
   var rawRefDate = order.businessDate || order.completedAt || order.timestamp || order.createdAt || new Date().toISOString();
   var orderId = normalizeOrderNumber_(order.orderNumber || order.id, order.orderSequence, rawRefDate);
+  if (!orderId) return false;
   var lastRow = sheet.getLastRow();
   if (lastRow > 1) {
     var existingCols = Math.max(SALES_HEADERS.length, sheet.getLastColumn ? sheet.getLastColumn() : SALES_HEADERS.length);
@@ -1109,7 +1140,6 @@ function upsertCreditEntry_(entry) {
   }
 
   var isDeleted = Boolean(saved.deleted) || saved.status === "deleted" || saved.status === "cleared";
-  var deletedCreditsMap = readDeletedMap_(cfg.deletedCredits, 14 * 24 * 3600 * 1000);
   if (isDeleted) {
     saved.deleted = true;
     saved.status = saved.status === "cleared" ? "cleared" : "deleted";
@@ -1126,18 +1156,12 @@ function upsertCreditEntry_(entry) {
       // Remove the row completely from UnpaidCredits instead of leaving deleted/cleared rows
       deleteSheetRowSafely_(creditSheet, matchRowIndex, CREDIT_HEADERS.length);
     }
-    recordDeletedId_("deletedCredits", cfg.deletedCredits, incomingOrderNum, saved.updatedAt, 14 * 24 * 3600 * 1000);
+    if (cfg.deletedCredits !== undefined) {
+      removeConfigKeys_(["deletedCredits"]);
+    }
     var seqAfterDel = Math.max(getNextOrderSequence_(cfg), (saved.orderSequence || 0) + 1);
     writeConfigMap_({ nextOrderSequence: seqAfterDel });
     return { credit: saved, nextOrderSequence: seqAfterDel, deleted: true };
-  }
-
-  if (
-    deletedCreditsMap[incomingOrderNum] &&
-    deletedCreditsMap[incomingOrderNum] >= saved.updatedAt
-  ) {
-    saved.deleted = true;
-    return { credit: saved, nextOrderSequence: getNextOrderSequence_(cfg), deleted: true };
   }
 
   saved.status = "unpaid";
@@ -1680,6 +1704,16 @@ function migrateSalesSheetToV12_(sheet, menuIdMap, menuNameMap) {
   for (var i = 0; i < rawRows.length; i++) {
     var r = rawRows[i];
     if (!r[0] && !r[1] && !(r.length >= 13 && r[12])) continue;
+    var hasRowContent = Boolean(
+      String(r[1] || "").trim() ||
+        String(r[2] || "").trim() ||
+        String(r[3] || "").trim() ||
+        String(r[5] || "").trim() ||
+        Number(r[9] || 0) > 0 ||
+        Number(r[10] || 0) > 0 ||
+        (r.length >= 13 && String(r[12] || "").trim())
+    );
+    if (!hasRowContent) continue;
     var isLegacy14 =
       hasLegacyHeader ||
       (existingCols >= 13 &&
@@ -1739,10 +1773,12 @@ function migrateSalesSheetToV12_(sheet, menuIdMap, menuNameMap) {
     ]);
   }
 
-  sheet.getRange(2, 1, lastRow - 1, SALES_HEADERS.length).clearContent();
+  deleteSheetTrailingRows_(sheet, migrated.length, SALES_HEADERS.length);
   if (migrated.length > 0) {
     applySalesSheetFormatting_(sheet, 2, migrated.length);
     sheet.getRange(2, 1, migrated.length, SALES_HEADERS.length).setValues(migrated);
+  } else if (lastRow > 1) {
+    sheet.getRange(2, 1, 1, SALES_HEADERS.length).clearContent();
   }
   return migrated.length;
 }
@@ -1953,6 +1989,7 @@ function migrateExistingWorkbooks_() {
   }
 
   var nextSeq = getNextOrderSequence_(cfg);
+  removeConfigKeys_(["deletedCredits"]);
   writeConfigMap_({ migratedV12: "true", migratedV14: "true", nextOrderSequence: nextSeq });
   return {
     ok: true,
@@ -1995,7 +2032,6 @@ function buildSyncPayload_(businessDate) {
     menuItems: readAllMenuItems_(),
     favouriteCustomers: readAllFavouriteCustomers_(),
     deletedOrderIds: readDeletedMap_(cfg.deletedLiveOrders, 48 * 3600 * 1000),
-    deletedCreditIds: readDeletedMap_(cfg.deletedCredits, 14 * 24 * 3600 * 1000),
     config: {
       cafeName: cfg.cafeName || undefined,
       logoText: cfg.logoText || undefined,
@@ -2207,12 +2243,12 @@ function doPost(e) {
       clearSheetDataRows_(SHEETS.CREDITS, CREDIT_HEADERS);
       clearSheetDataRows_(SHEETS.MENU, MENU_HEADERS);
       clearSheetDataRows_(SHEETS.FAVOURITES, FAVOURITES_HEADERS);
+      removeConfigKeys_(["deletedCredits"]);
       writeConfigMap_({
         nextOrderSequence: "1",
         lastResetDate: resetDate,
         lastArchivedMonth: "",
         deletedLiveOrders: "{}",
-        deletedCredits: "{}",
         lastClearedOrdersAt: resetAt,
         lastResetWorkbookAt: resetAt,
         configUpdatedAt: resetAt,
@@ -2242,8 +2278,18 @@ function doPost(e) {
       return jsonResponse_(buildSyncPayload_(bDate));
     }
 
-    appendSalesLedgerIfMissing_(body);
-    return jsonResponse_({ ok: true, orderNumber: String(body.orderNumber || "") });
+    if (action === "legacy_sale") {
+      appendSalesLedgerIfMissing_(body);
+      return jsonResponse_({ ok: true, orderNumber: String(body.orderNumber || "") });
+    }
+
+    return jsonResponse_({
+      ok: false,
+      error:
+        "Unsupported action '" +
+        String(action) +
+        "'. Please update & redeploy the latest Code.gs script from Settings.",
+    });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
   } finally {
