@@ -271,16 +271,8 @@ export default function SettingsPage() {
         : Promise.resolve(whatsappPreviewUrl.trim()),
     ]);
 
-    const orderSeqChanged = parsedSeq !== settings.nextOrderSequence;
-    if (orderSeqChanged) {
-      const seqRes = await setOrderSequenceNow(parsedSeq);
-      if (!seqRes.ok) {
-        showToast(seqRes.error || "Failed to update Order Number across devices", {
-          tone: "error",
-        });
-        return;
-      }
-    }
+    const cleanScriptUrl = googleScriptUrl.trim();
+    const cleanArchiveInput = archiveSpreadsheetInput.trim();
 
     updateSettings({
       cafeName: cafeName.trim() || "Chumuk Cafe",
@@ -290,8 +282,8 @@ export default function SettingsPage() {
       currencySymbol: currencySymbol.trim() || "₹",
       gstRate: parsedGst,
       defaultCountryCode: defaultCountryCode.replace(/\D/g, "") || "91",
-      googleScriptUrl: googleScriptUrl.trim(),
-      archiveSpreadsheetInput: archiveSpreadsheetInput.trim(),
+      googleScriptUrl: cleanScriptUrl,
+      archiveSpreadsheetInput: cleanArchiveInput,
       instagramUrl: shortIg,
       googleBusinessUrl: shortGoogle,
       whatsappPreviewUrl: shortPreview,
@@ -304,6 +296,17 @@ export default function SettingsPage() {
           }
         : {}),
     });
+
+    const orderSeqChanged = parsedSeq !== settings.nextOrderSequence;
+    if (orderSeqChanged) {
+      const seqRes = await setOrderSequenceNow(parsedSeq);
+      if (!seqRes.ok) {
+        showToast(seqRes.error || "Failed to update Order Number across devices", {
+          tone: "error",
+        });
+        return;
+      }
+    }
     setDraft({});
     setSavedBanner(true);
     showToast(
@@ -410,7 +413,40 @@ export default function SettingsPage() {
     }
   };
 
+  const persistSheetUrls = (
+    nextScript = googleScriptUrl.trim(),
+    nextArchive = archiveSpreadsheetInput.trim(),
+    options?: { quiet?: boolean }
+  ): boolean => {
+    const savedScript = (settings.googleScriptUrl || "").trim();
+    const savedArchive = (settings.archiveSpreadsheetInput || "").trim();
+    if (nextScript === savedScript && nextArchive === savedArchive) {
+      return false;
+    }
+    updateSettings({
+      googleScriptUrl: nextScript,
+      archiveSpreadsheetInput: nextArchive,
+    });
+    setDraft((d) => {
+      const next = { ...d };
+      delete next.googleScriptUrl;
+      delete next.archiveSpreadsheetInput;
+      return next;
+    });
+    if (!options?.quiet) {
+      showToast(
+        nextScript
+          ? "Google Sheet URL saved"
+          : "Google Sheet URL cleared"
+      );
+    }
+    return true;
+  };
+
   const handleTestSheet = async () => {
+    persistSheetUrls(googleScriptUrl.trim(), archiveSpreadsheetInput.trim(), {
+      quiet: true,
+    });
     setTestingSheet(true);
     setSheetStatus(null);
     try {
@@ -419,15 +455,21 @@ export default function SettingsPage() {
         archiveSpreadsheetInput
       );
       setSheetStatus(res);
-      showToast(res.ok ? "Google Sheets connected!" : res.message, {
-        tone: res.ok ? "success" : "error",
-      });
+      showToast(
+        res.ok ? "Google Sheets connected & URL saved!" : res.message,
+        {
+          tone: res.ok ? "success" : "error",
+        }
+      );
     } finally {
       setTestingSheet(false);
     }
   };
 
   const handleArchiveMonths = async () => {
+    persistSheetUrls(googleScriptUrl.trim(), archiveSpreadsheetInput.trim(), {
+      quiet: true,
+    });
     setTestingSheet(true);
     setSheetStatus(null);
     try {
@@ -460,6 +502,9 @@ export default function SettingsPage() {
   };
 
   const handleMigrateWorkbooks = async () => {
+    persistSheetUrls(googleScriptUrl.trim(), archiveSpreadsheetInput.trim(), {
+      quiet: true,
+    });
     setTestingSheet(true);
     setSheetStatus(null);
     try {
@@ -478,6 +523,9 @@ export default function SettingsPage() {
   };
 
   const handleSyncPending = async () => {
+    persistSheetUrls(googleScriptUrl.trim(), archiveSpreadsheetInput.trim(), {
+      quiet: true,
+    });
     setTestingSheet(true);
     try {
       const res = await syncAllPendingToSheet();
@@ -504,6 +552,7 @@ export default function SettingsPage() {
   const handleCopySyncLink = async () => {
     const cleanUrl = googleScriptUrl.trim();
     if (!cleanUrl || typeof window === "undefined" || copyingSyncLink) return;
+    persistSheetUrls(cleanUrl, archiveSpreadsheetInput.trim(), { quiet: true });
     const rawTarget = getDeviceSyncRawUrl(
       { googleScriptUrl: cleanUrl, siteBaseUrl },
       window.location.origin,
@@ -1228,15 +1277,54 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-              Workbook 1 — Google Apps Script Web App URL
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-[#2D0A0A]">
+                Workbook 1 — Google Apps Script Web App URL
+              </label>
+              {googleScriptUrl.trim() && (
+                <span
+                  className={`font-mono text-[11px] font-bold ${
+                    googleScriptUrl.trim() ===
+                    (settings.googleScriptUrl || "").trim()
+                      ? "text-[#0B5C45]"
+                      : "text-[#D4802A]"
+                  }`}
+                >
+                  {googleScriptUrl.trim() ===
+                  (settings.googleScriptUrl || "").trim()
+                    ? "Saved on device"
+                    : "Unsaved — click Save Sheet URL"}
+                </span>
+              )}
+            </div>
             <input
               type="url"
               value={googleScriptUrl}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, googleScriptUrl: e.target.value }))
-              }
+              onChange={(e) => {
+                const rawVal = e.target.value;
+                const cleanVal = rawVal.trim();
+                if (
+                  /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec(?:\?.*)?$/i.test(
+                    cleanVal
+                  ) &&
+                  cleanVal !== (settings.googleScriptUrl || "").trim()
+                ) {
+                  persistSheetUrls(cleanVal, archiveSpreadsheetInput.trim());
+                  return;
+                }
+                setDraft((d) => ({ ...d, googleScriptUrl: rawVal }));
+              }}
+              onBlur={(e) => {
+                const cleanVal = e.target.value.trim();
+                if (
+                  cleanVal === "" ||
+                  /^https?:\/\//i.test(cleanVal)
+                ) {
+                  persistSheetUrls(cleanVal, archiveSpreadsheetInput.trim(), {
+                    quiet: cleanVal === "",
+                  });
+                }
+              }}
               placeholder="https://script.google.com/macros/s/.../exec"
               className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
             />
@@ -1255,6 +1343,13 @@ export default function SettingsPage() {
                   archiveSpreadsheetInput: e.target.value,
                 }))
               }
+              onBlur={(e) => {
+                persistSheetUrls(
+                  googleScriptUrl.trim(),
+                  e.target.value.trim(),
+                  { quiet: true }
+                );
+              }}
               placeholder="https://docs.google.com/spreadsheets/d/.../edit or Sheet ID"
               className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
             />
@@ -1264,6 +1359,22 @@ export default function SettingsPage() {
           </div>
 
           <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              disabled={
+                testingSheet ||
+                (googleScriptUrl.trim() ===
+                  (settings.googleScriptUrl || "").trim() &&
+                  archiveSpreadsheetInput.trim() ===
+                    (settings.archiveSpreadsheetInput || "").trim())
+              }
+              onClick={() => persistSheetUrls()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-3.5 py-2 text-xs font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202] disabled:opacity-45"
+            >
+              <Save className="h-3.5 w-3.5 text-[#D4802A]" />
+              <span>Save Sheet URL</span>
+            </button>
+
             <button
               type="button"
               disabled={testingSheet}
@@ -1280,6 +1391,11 @@ export default function SettingsPage() {
               type="button"
               disabled={testingSheet || !googleScriptUrl.trim()}
               onClick={async () => {
+                persistSheetUrls(
+                  googleScriptUrl.trim(),
+                  archiveSpreadsheetInput.trim(),
+                  { quiet: true }
+                );
                 const ok = await syncNow();
                 showToast(
                   ok
