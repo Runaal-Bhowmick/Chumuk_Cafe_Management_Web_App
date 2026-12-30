@@ -164,8 +164,17 @@ export function InvoiceModal({
     setSubmitting(true);
     try {
       const completed = await markOrderAsPaid(effectiveOrder.id);
-      if (completed && onMarkedPaid) {
-        onMarkedPaid(completed);
+      if (completed) {
+        showToast(`Order ${completed.orderNumber} marked Paid!`, {
+          detail: `${completed.customerName} • ${formatCurrency(
+            completed.total,
+            settings.currencySymbol,
+            true
+          )}`,
+        });
+        if (onMarkedPaid) {
+          onMarkedPaid(completed);
+        }
       }
       onClose();
     } finally {

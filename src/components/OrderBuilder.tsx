@@ -268,6 +268,13 @@ export function OrderBuilder({
         paymentLabel: "Unpaid Credit",
         kind: "unpaid",
       });
+      showToast(`Added to Unpaid Credits (${credit.orderNumber})`, {
+        detail: `${credit.customerName} • ${formatCurrency(
+          credit.total,
+          settings.currencySymbol,
+          true
+        )}`,
+      });
       return;
     }
 
@@ -294,6 +301,13 @@ export function OrderBuilder({
       total: order.total,
       paymentLabel: order.paymentMethod,
       kind: "pending",
+    });
+    showToast(`Order ${order.orderNumber} created`, {
+      detail: `${order.customerName} • ${formatCurrency(
+        order.total,
+        settings.currencySymbol,
+        true
+      )} (${order.paymentMethod})`,
     });
     if (onOrderCreated) onOrderCreated(order);
   };

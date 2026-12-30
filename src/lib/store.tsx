@@ -1405,8 +1405,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const inFlightFavouriteIdsRef = useRef<Set<string>>(new Set());
   const pendingMenuUndoLockRef = useRef(0);
   const pendingFavUndoLockRef = useRef(0);
-  const burstOrderUndoRef = useRef<Map<string, Order>>(new Map());
-  const burstCreditUndoRef = useRef<Map<string, CreditEntry>>(new Map());
   const syncEpochRef = useRef(0);
   const recentlyLocalOrdersRef = useRef<Map<string, number>>(new Map());
   const isSyncingRef = useRef(false);
@@ -1551,7 +1549,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       if (immediate) {
         execute();
       } else {
-        const timer = setTimeout(execute, 1050);
+        const timer = setTimeout(execute, 450);
         orderDebounceRef.current.set(orderId, timer);
       }
     },
@@ -2495,7 +2493,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       available?: boolean;
       isFrequent?: boolean;
     }): MenuItem => {
-      const preSnap = loadClientSnapshot();
       const now = new Date().toISOString();
       const cleanCategory = (input.category || "").trim();
       let createdItem!: MenuItem;
@@ -2536,55 +2533,26 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           archivedOrders: reseq.archivedOrders,
         };
       });
-
-      pendingMenuUndoLockRef.current += 1;
-      showUndo({
-        message: `Added "${createdItem.name}" to Menu`,
-        detail: `${createdItem.id} • Syncs in 1s`,
-        durationMs: 1000,
-        onUndo: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            settings: preSnap.settings,
-            allMenuItems: preSnap.allMenuItems,
-            orders: preSnap.orders,
-            unpaidCredits: preSnap.unpaidCredits,
-            archivedOrders: preSnap.archivedOrders,
-          }));
-          showToast(`Undid adding "${createdItem.name}"`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          if (needsFullReplace && typeof window !== "undefined") {
-            window.localStorage.setItem(MENU_REPLACE_PENDING_KEY, "1");
-          }
-          void pushMenuItemsUp(
-            needsFullReplace ? nextMenuList : [createdItem],
-            needsFullReplace
-          );
-          if (updatedCatSettings) {
-            const s = updatedCatSettings as AppSettings;
-            if (s.googleScriptUrl.trim()) {
-              void syncSettingsToSheet(s.googleScriptUrl, s);
-            }
-          }
-        },
-      });
+      if (needsFullReplace && typeof window !== "undefined") {
+        window.localStorage.setItem(MENU_REPLACE_PENDING_KEY, "1");
+      }
+      void pushMenuItemsUp(
+        needsFullReplace ? nextMenuList : [createdItem],
+        needsFullReplace
+      );
+      if (updatedCatSettings) {
+        const s = updatedCatSettings as AppSettings;
+        if (s.googleScriptUrl.trim()) {
+          void syncSettingsToSheet(s.googleScriptUrl, s);
+        }
+      }
       return createdItem;
     },
-    [pushMenuItemsUp, showToast, showUndo]
+    [pushMenuItemsUp]
   );
 
   const updateMenuItem = useCallback(
     (id: string, patch: Partial<Omit<MenuItem, "id" | "createdAt">>) => {
-      const preSnap = loadClientSnapshot();
       const now = new Date().toISOString();
       const normalizedPatch = {
         ...patch,
@@ -2614,41 +2582,15 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           }),
         };
       });
-      if (!updatedItem) return;
-      const saved = updatedItem;
-      pendingMenuUndoLockRef.current += 1;
-      showUndo({
-        message: `Updated "${saved.name}"`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            settings: preSnap.settings,
-            allMenuItems: preSnap.allMenuItems,
-          }));
-          showToast(`Undid update on "${saved.name}"`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          void pushMenuItemsUp([saved]);
-          if (updatedCatSettings) {
-            const s = updatedCatSettings as AppSettings;
-            if (s.googleScriptUrl.trim()) {
-              void syncSettingsToSheet(s.googleScriptUrl, s);
-            }
-          }
-        },
-      });
+      if (updatedItem) void pushMenuItemsUp([updatedItem]);
+      if (updatedCatSettings) {
+        const s = updatedCatSettings as AppSettings;
+        if (s.googleScriptUrl.trim()) {
+          void syncSettingsToSheet(s.googleScriptUrl, s);
+        }
+      }
     },
-    [pushMenuItemsUp, showToast, showUndo]
+    [pushMenuItemsUp]
   );
 
   const deleteMenuItem = useCallback(
@@ -2692,8 +2634,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       pendingMenuUndoLockRef.current += 1;
       showUndo({
         message: `Deleted "${targetItem.name}" from Menu`,
-        detail: "Sheet sync paused for 1s",
-        durationMs: 1000,
+        detail: "Sheet sync paused for 5s",
+        durationMs: 5000,
         onUndo: () => {
           pendingMenuUndoLockRef.current = Math.max(
             0,
@@ -2729,9 +2671,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       if (!clean) {
         return { ok: false, error: "Please enter a category name." };
       }
-      const preSnap = loadClientSnapshot();
+      const snap = loadClientSnapshot();
       const currentCats = normalizeMenuCategoriesList(
-        preSnap.settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
+        snap.settings.menuCategories ?? DEFAULT_MENU_CATEGORIES
       );
       if (currentCats.some((c) => c.toLowerCase() === clean.toLowerCase())) {
         return { ok: false, error: `"${clean}" already exists.` };
@@ -2749,38 +2691,15 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         };
         return { ...curr, settings: updatedSettings };
       });
-      pendingMenuUndoLockRef.current += 1;
-      showUndo({
-        message: `Created category "${clean}"`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            settings: preSnap.settings,
-          }));
-          showToast(`Removed category "${clean}"`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          if (updatedSettings.googleScriptUrl.trim()) {
-            void syncSettingsToSheet(
-              updatedSettings.googleScriptUrl,
-              updatedSettings
-            );
-          }
-        },
-      });
+      if (updatedSettings.googleScriptUrl.trim()) {
+        void syncSettingsToSheet(
+          updatedSettings.googleScriptUrl,
+          updatedSettings
+        );
+      }
       return { ok: true, category: clean };
     },
-    [showToast, showUndo]
+    []
   );
 
   const renameMenuCategory = useCallback(
@@ -2792,7 +2711,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       }
       if (oldClean === newClean) return { ok: true };
 
-      const preSnap = loadClientSnapshot();
       const nowIso = new Date().toISOString();
       const touchedItems: MenuItem[] = [];
       let updatedSettings!: AppSettings;
@@ -2832,40 +2750,16 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           allMenuItems: nextMenu,
         };
       });
-      pendingMenuUndoLockRef.current += 1;
-      showUndo({
-        message: `Renamed "${oldClean}" to "${newClean}"`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            settings: preSnap.settings,
-            allMenuItems: preSnap.allMenuItems,
-          }));
-          showToast(`Restored category "${oldClean}"`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          if (touchedItems.length > 0) void pushMenuItemsUp(touchedItems);
-          if (updatedSettings.googleScriptUrl.trim()) {
-            void syncSettingsToSheet(
-              updatedSettings.googleScriptUrl,
-              updatedSettings
-            );
-          }
-        },
-      });
+      if (touchedItems.length > 0) void pushMenuItemsUp(touchedItems);
+      if (updatedSettings.googleScriptUrl.trim()) {
+        void syncSettingsToSheet(
+          updatedSettings.googleScriptUrl,
+          updatedSettings
+        );
+      }
       return { ok: true };
     },
-    [pushMenuItemsUp, showToast, showUndo]
+    [pushMenuItemsUp]
   );
 
   const deleteMenuCategory = useCallback(
@@ -2911,8 +2805,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       pendingMenuUndoLockRef.current += 1;
       showUndo({
         message: `Deleted category "${clean}"`,
-        detail: "Items moved to Uncategorized",
-        durationMs: 1000,
+        detail: "Items moved to Uncategorized • Syncs in 5s",
+        durationMs: 5000,
         onUndo: () => {
           pendingMenuUndoLockRef.current = Math.max(
             0,
@@ -2945,7 +2839,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const toggleItemAvailability = useCallback(
     (id: string) => {
-      const preSnap = loadClientSnapshot();
       const now = new Date().toISOString();
       let updatedItem: MenuItem | undefined;
       updateStoreState((curr) => ({
@@ -2956,41 +2849,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           return updatedItem;
         }),
       }));
-      if (!updatedItem) return;
-      const saved = updatedItem;
-      pendingMenuUndoLockRef.current += 1;
-      showUndo({
-        message: saved.available
-          ? `"${saved.name}" marked Available`
-          : `"${saved.name}" marked Sold Out`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            allMenuItems: preSnap.allMenuItems,
-          }));
-          showToast(`Restored "${saved.name}" status`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          void pushMenuItemsUp([saved]);
-        },
-      });
+      if (updatedItem) void pushMenuItemsUp([updatedItem]);
     },
-    [pushMenuItemsUp, showToast, showUndo]
+    [pushMenuItemsUp]
   );
 
   const toggleItemFrequent = useCallback(
     (id: string) => {
-      const preSnap = loadClientSnapshot();
       const now = new Date().toISOString();
       let updatedItem: MenuItem | undefined;
       updateStoreState((curr) => ({
@@ -3005,41 +2870,13 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           return updatedItem;
         }),
       }));
-      if (!updatedItem) return;
-      const saved = updatedItem;
-      pendingMenuUndoLockRef.current += 1;
-      showUndo({
-        message: saved.isFrequent
-          ? `Marked "${saved.name}" as Frequent`
-          : `Removed "${saved.name}" from Frequent`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            allMenuItems: preSnap.allMenuItems,
-          }));
-          showToast(`Restored "${saved.name}" frequent flag`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingMenuUndoLockRef.current = Math.max(
-            0,
-            pendingMenuUndoLockRef.current - 1
-          );
-          void pushMenuItemsUp([saved]);
-        },
-      });
+      if (updatedItem) void pushMenuItemsUp([updatedItem]);
     },
-    [pushMenuItemsUp, showToast, showUndo]
+    [pushMenuItemsUp]
   );
 
   const addFavouriteCustomer = useCallback(
     (input: { name: string; whatsappNumber: string }): FavouriteCustomer => {
-      const preSnap = loadClientSnapshot();
       const now = new Date().toISOString();
       let createdFav!: FavouriteCustomer;
       let nextFavs: FavouriteCustomer[] = [];
@@ -3063,39 +2900,16 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           allFavourites: nextFavs,
         };
       });
-      pendingFavUndoLockRef.current += 1;
-      showUndo({
-        message: `Saved "${createdFav.name}" to Favourites`,
-        detail: createdFav.whatsappNumber || "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingFavUndoLockRef.current = Math.max(
-            0,
-            pendingFavUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            allFavourites: preSnap.allFavourites,
-          }));
-          showToast(`Removed "${createdFav.name}"`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingFavUndoLockRef.current = Math.max(
-            0,
-            pendingFavUndoLockRef.current - 1
-          );
-          if (needsFullReplace && typeof window !== "undefined") {
-            window.localStorage.setItem(FAV_REPLACE_PENDING_KEY, "1");
-          }
-          void pushFavouritesUp(
-            needsFullReplace ? nextFavs : [createdFav],
-            needsFullReplace
-          );
-        },
-      });
+      if (needsFullReplace && typeof window !== "undefined") {
+        window.localStorage.setItem(FAV_REPLACE_PENDING_KEY, "1");
+      }
+      void pushFavouritesUp(
+        needsFullReplace ? nextFavs : [createdFav],
+        needsFullReplace
+      );
       return createdFav;
     },
-    [pushFavouritesUp, showToast, showUndo]
+    [pushFavouritesUp]
   );
 
   const updateFavouriteCustomer = useCallback(
@@ -3103,7 +2917,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       id: string,
       patch: Partial<Omit<FavouriteCustomer, "id" | "createdAt">>
     ) => {
-      const preSnap = loadClientSnapshot();
       const now = new Date().toISOString();
       let updatedFav: FavouriteCustomer | undefined;
       updateStoreState((curr) => ({
@@ -3114,34 +2927,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           return updatedFav;
         }),
       }));
-      if (!updatedFav) return;
-      const saved = updatedFav;
-      pendingFavUndoLockRef.current += 1;
-      showUndo({
-        message: `Updated "${saved.name}"`,
-        detail: saved.whatsappNumber || "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        onUndo: () => {
-          pendingFavUndoLockRef.current = Math.max(
-            0,
-            pendingFavUndoLockRef.current - 1
-          );
-          updateStoreState((curr) => ({
-            ...curr,
-            allFavourites: preSnap.allFavourites,
-          }));
-          showToast(`Restored "${saved.name}"`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingFavUndoLockRef.current = Math.max(
-            0,
-            pendingFavUndoLockRef.current - 1
-          );
-          void pushFavouritesUp([saved]);
-        },
-      });
+      if (updatedFav) void pushFavouritesUp([updatedFav]);
     },
-    [pushFavouritesUp, showToast, showUndo]
+    [pushFavouritesUp]
   );
 
   const deleteFavouriteCustomer = useCallback(
@@ -3176,8 +2964,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       pendingFavUndoLockRef.current += 1;
       showUndo({
         message: `Removed "${targetFav.name}" from Favourites`,
-        detail: "Sheet sync paused for 1s",
-        durationMs: 1000,
+        detail: "Sheet sync paused for 5s",
+        durationMs: 5000,
         onUndo: () => {
           pendingFavUndoLockRef.current = Math.max(
             0,
@@ -3262,65 +3050,21 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       });
 
       markLocalOrderTouched(created.id);
-      pendingUndoOrderIdsRef.current.add(created.id);
-      showUndo({
-        message: `Order ${created.orderNumber} created`,
-        detail: `${created.customerName} • Syncs in 1s`,
-        durationMs: 1000,
-        onUndo: () => {
-          pendingUndoOrderIdsRef.current.delete(created.id);
-          markLocalOrderTouched(created.id);
-          updateStoreState((curr) => ({
-            ...curr,
-            orders: curr.orders.filter((o) => o.id !== created.id),
-            settings:
-              curr.settings.nextOrderSequence === created.orderSequence + 1
-                ? { ...curr.settings, nextOrderSequence: created.orderSequence }
-                : curr.settings,
-          }));
-          showToast(`Cancelled Order ${created.orderNumber}`, { tone: "info" });
-        },
-        onCommit: () => {
-          pendingUndoOrderIdsRef.current.delete(created.id);
-          scheduleOrderSync(created.id, true);
-        },
-      });
+      scheduleOrderSync(created.id, true);
       return created;
     },
-    [markLocalOrderTouched, scheduleOrderSync, showToast, showUndo]
+    [markLocalOrderTouched, scheduleOrderSync]
   );
 
   const mutatePendingOrderItems = useCallback(
-    (
-      orderId: string,
-      transform: (items: OrderItem[]) => OrderItem[],
-      undoMessage?: string
-    ) => {
+    (orderId: string, transform: (items: OrderItem[]) => OrderItem[]) => {
       if (loadClientSnapshot().settings.businessOpen === false) return;
-      const snap = loadClientSnapshot();
-      const targetBefore = snap.orders.find(
-        (o) => o.id === orderId && o.status === "pending"
-      );
-      if (!targetBefore) return;
-      if (!burstOrderUndoRef.current.has(orderId)) {
-        burstOrderUndoRef.current.set(orderId, targetBefore);
-      }
-
       markLocalOrderTouched(orderId);
-      const pendingTimer = orderDebounceRef.current.get(orderId);
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        orderDebounceRef.current.delete(orderId);
-      }
-      pendingUndoOrderIdsRef.current.add(orderId);
-
       const nowIso = new Date().toISOString();
-      let updatedOrderNum = targetBefore.orderNumber;
       updateStoreState((curr) => ({
         ...curr,
         orders: curr.orders.map((order) => {
           if (order.id !== orderId || order.status !== "pending") return order;
-          updatedOrderNum = order.orderNumber;
           const nextItems = transform(order.items).filter((i) => i.quantity > 0);
           const totals = calculateOrderTotals(nextItems, order.gstRate);
           return {
@@ -3336,59 +3080,21 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           };
         }),
       }));
-
-      showUndo({
-        message: undoMessage || `Updated ${updatedOrderNum}`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        coalesceKey: `order:${orderId}`,
-        onUndo: () => {
-          const baseline = burstOrderUndoRef.current.get(orderId);
-          burstOrderUndoRef.current.delete(orderId);
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          markLocalOrderTouched(orderId);
-          if (baseline) {
-            updateStoreState((curr) => ({
-              ...curr,
-              orders: curr.orders.map((o) =>
-                o.id === orderId ? baseline : o
-              ),
-            }));
-          }
-          showToast(`Restored ${updatedOrderNum} items`, { tone: "info" });
-        },
-        onCommit: () => {
-          burstOrderUndoRef.current.delete(orderId);
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          scheduleOrderSync(orderId, true);
-        },
-      });
+      scheduleOrderSync(orderId, false);
     },
-    [markLocalOrderTouched, scheduleOrderSync, showToast, showUndo]
+    [markLocalOrderTouched, scheduleOrderSync]
   );
 
   const updatePendingOrderItemQty = useCallback(
     (orderId: string, menuItemId: string, delta: number) => {
-      const snap = loadClientSnapshot();
-      const target = snap.orders.find((o) => o.id === orderId);
-      const item = target?.items.find((i) => i.menuItemId === menuItemId);
-      const nextQty = (item?.quantity || 0) + delta;
-      const msg = item
-        ? nextQty <= 0
-          ? `Removed ${item.name} from ${target?.orderNumber || orderId}`
-          : `${item.name} × ${nextQty} (${target?.orderNumber || orderId})`
-        : undefined;
-      mutatePendingOrderItems(
-        orderId,
-        (items) =>
-          items
-            .map((it) =>
-              it.menuItemId === menuItemId
-                ? { ...it, quantity: it.quantity + delta }
-                : it
-            )
-            .filter((it) => it.quantity > 0),
-        msg
+      mutatePendingOrderItems(orderId, (items) =>
+        items
+          .map((it) =>
+            it.menuItemId === menuItemId
+              ? { ...it, quantity: it.quantity + delta }
+              : it
+          )
+          .filter((it) => it.quantity > 0)
       );
     },
     [mutatePendingOrderItems]
@@ -3397,44 +3103,33 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
   const addMenuItemToPendingOrder = useCallback(
     (orderId: string, menuItem: MenuItem) => {
       if (!menuItem.available) return;
-      const target = loadClientSnapshot().orders.find((o) => o.id === orderId);
-      mutatePendingOrderItems(
-        orderId,
-        (items) => {
-          const existing = items.find((i) => i.menuItemId === menuItem.id);
-          if (existing) {
-            return items.map((i) =>
-              i.menuItemId === menuItem.id
-                ? { ...i, quantity: i.quantity + 1 }
-                : i
-            );
-          }
-          return [
-            ...items,
-            {
-              menuItemId: menuItem.id,
-              name: menuItem.name,
-              unitPrice: menuItem.price,
-              quantity: 1,
-            },
-          ];
-        },
-        `Added ${menuItem.name} to ${target?.orderNumber || orderId}`
-      );
+      mutatePendingOrderItems(orderId, (items) => {
+        const existing = items.find((i) => i.menuItemId === menuItem.id);
+        if (existing) {
+          return items.map((i) =>
+            i.menuItemId === menuItem.id
+              ? { ...i, quantity: i.quantity + 1 }
+              : i
+          );
+        }
+        return [
+          ...items,
+          {
+            menuItemId: menuItem.id,
+            name: menuItem.name,
+            unitPrice: menuItem.price,
+            quantity: 1,
+          },
+        ];
+      });
     },
     [mutatePendingOrderItems]
   );
 
   const removeItemFromPendingOrder = useCallback(
     (orderId: string, menuItemId: string) => {
-      const target = loadClientSnapshot().orders.find((o) => o.id === orderId);
-      const item = target?.items.find((i) => i.menuItemId === menuItemId);
-      mutatePendingOrderItems(
-        orderId,
-        (items) => items.filter((i) => i.menuItemId !== menuItemId),
-        item
-          ? `Removed ${item.name} from ${target?.orderNumber || orderId}`
-          : undefined
+      mutatePendingOrderItems(orderId, (items) =>
+        items.filter((i) => i.menuItemId !== menuItemId)
       );
     },
     [mutatePendingOrderItems]
@@ -3472,70 +3167,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
   const updatePendingOrderPaymentMethod = useCallback(
     (orderId: string, paymentMethod: PaymentMethod) => {
-      const snap = loadClientSnapshot();
-      const targetBefore = snap.orders.find(
-        (o) => o.id === orderId && o.status === "pending"
-      );
-      if (!targetBefore || snap.settings.businessOpen === false) return;
-      if (!burstOrderUndoRef.current.has(orderId)) {
-        burstOrderUndoRef.current.set(orderId, targetBefore);
-      }
-
-      markLocalOrderTouched(orderId);
-      const pendingTimer = orderDebounceRef.current.get(orderId);
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        orderDebounceRef.current.delete(orderId);
-      }
-      pendingUndoOrderIdsRef.current.add(orderId);
-
-      const nowIso = new Date().toISOString();
-      updateStoreState((curr) => ({
-        ...curr,
-        orders: curr.orders.map((order) =>
-          order.id === orderId && order.status === "pending"
-            ? {
-                ...order,
-                paymentMethod,
-                updatedAt: nowIso,
-                sheetSyncStatus: curr.settings.googleScriptUrl.trim()
-                  ? "pending"
-                  : order.sheetSyncStatus,
-              }
-            : order
-        ),
-      }));
-
-      showUndo({
-        message: `Payment mode: ${paymentMethod} (${targetBefore.orderNumber})`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        coalesceKey: `order:${orderId}`,
-        onUndo: () => {
-          const baseline = burstOrderUndoRef.current.get(orderId);
-          burstOrderUndoRef.current.delete(orderId);
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          markLocalOrderTouched(orderId);
-          if (baseline) {
-            updateStoreState((curr) => ({
-              ...curr,
-              orders: curr.orders.map((o) =>
-                o.id === orderId ? baseline : o
-              ),
-            }));
-          }
-          showToast(`Restored ${targetBefore.orderNumber} payment mode`, {
-            tone: "info",
-          });
-        },
-        onCommit: () => {
-          burstOrderUndoRef.current.delete(orderId);
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          scheduleOrderSync(orderId, true);
-        },
-      });
+      mutatePendingOrderFields(orderId, { paymentMethod });
     },
-    [markLocalOrderTouched, scheduleOrderSync, showToast, showUndo]
+    [mutatePendingOrderFields]
   );
 
   const updatePendingOrderCustomer = useCallback(
@@ -3568,7 +3202,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(pendingTimer);
         orderDebounceRef.current.delete(orderId);
       }
-      burstOrderUndoRef.current.delete(orderId);
       pendingUndoOrderIdsRef.current.add(orderId);
 
       const nowIso = new Date().toISOString();
@@ -3591,8 +3224,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
       showUndo({
         message: `Deleted Order ${targetSnapshot.orderNumber}`,
-        detail: `${targetSnapshot.customerName} • Syncing in 1s`,
-        durationMs: 1000,
+        detail: `${targetSnapshot.customerName} • Syncing in 5s`,
+        durationMs: 5000,
         onUndo: () => {
           pendingUndoOrderIdsRef.current.delete(orderId);
           markLocalOrderTouched(orderId);
@@ -3642,11 +3275,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(pendingTimer);
         orderDebounceRef.current.delete(orderId);
       }
-      burstOrderUndoRef.current.delete(orderId);
 
       const prevOrder = snap.orders.find((o) => o.id === orderId);
       if (!prevOrder) return undefined;
-      const prevArchivedOrders = snap.archivedOrders;
 
       const completedAt = new Date().toISOString();
       const totals = calculateOrderTotals(prevOrder.items, snap.settings.gstRate);
@@ -3661,7 +3292,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         sheetSyncError: undefined,
       };
 
-      pendingUndoOrderIdsRef.current.add(orderId);
       updateStoreState((curr) => ({
         ...curr,
         orders: curr.orders.map((o) => (o.id === orderId ? completedOrder : o)),
@@ -3670,33 +3300,17 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         ]),
       }));
 
-      showUndo({
-        message: `Order ${completedOrder.orderNumber} marked Paid`,
-        detail: `${completedOrder.customerName} • Syncs in 1s`,
-        durationMs: 1000,
-        onUndo: () => {
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          markLocalOrderTouched(orderId);
-          updateStoreState((curr) => ({
-            ...curr,
-            orders: curr.orders.map((o) => (o.id === orderId ? prevOrder : o)),
-            archivedOrders: prevArchivedOrders,
-          }));
-          showToast(`Payment undone for ${completedOrder.orderNumber}`, {
-            tone: "info",
-          });
-        },
-        onCommit: () => {
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          if (loadClientSnapshot().settings.googleScriptUrl.trim()) {
-            void pushOrderUp(completedOrder);
-          }
-        },
-      });
+      if (hasSheetUrl) {
+        await pushOrderUp(completedOrder);
+        return (
+          loadClientSnapshot().orders.find((o) => o.id === orderId) ||
+          completedOrder
+        );
+      }
 
       return completedOrder;
     },
-    [markLocalOrderTouched, pushOrderUp, showToast, showUndo]
+    [markLocalOrderTouched, pushOrderUp]
   );
 
   const convertPendingOrderToCredit = useCallback(
@@ -3714,7 +3328,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(pendingTimer);
         orderDebounceRef.current.delete(orderId);
       }
-      burstOrderUndoRef.current.delete(orderId);
 
       const nowIso = new Date().toISOString();
       const hasSheetUrl = Boolean(preSnap.settings.googleScriptUrl.trim());
@@ -3755,66 +3368,29 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         sheetSyncStatus: hasSheetUrl ? "pending" : "idle",
       };
 
-      pendingUndoOrderIdsRef.current.add(orderId);
-      pendingUndoCreditIdsRef.current.add(createdCredit.id);
       syncEpochRef.current += 1;
 
       updateStoreState((curr) => ({
         ...curr,
-        orders: curr.orders.map((o) => (o.id === orderId ? tombstone : o)),
+        orders: hasSheetUrl
+          ? curr.orders.map((o) => (o.id === orderId ? tombstone : o))
+          : curr.orders.filter((o) => o.id !== orderId),
         unpaidCredits: [
           createdCredit,
           ...curr.unpaidCredits.filter((c) => c.id !== createdCredit.id),
         ],
       }));
 
-      showUndo({
-        message: `Moved ${creditNumber} to Unpaid Credits`,
-        detail: `${prevOrder.customerName} • Syncing in 1s`,
-        durationMs: 1000,
-        onUndo: () => {
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          pendingUndoCreditIdsRef.current.delete(createdCredit.id);
-          markLocalOrderTouched(orderId);
-          syncEpochRef.current += 1;
-          updateStoreState((curr) => {
-            const exists = curr.orders.some((o) => o.id === orderId);
-            return {
-              ...curr,
-              orders: exists
-                ? curr.orders.map((o) => (o.id === orderId ? prevOrder : o))
-                : [prevOrder, ...curr.orders],
-              unpaidCredits: curr.unpaidCredits.filter(
-                (c) => c.id !== createdCredit.id
-              ),
-            };
-          });
-          showToast(`Restored ${creditNumber} to Pending Payment`, {
-            detail: prevOrder.customerName,
-            tone: "info",
-          });
-        },
-        onCommit: () => {
-          pendingUndoOrderIdsRef.current.delete(orderId);
-          pendingUndoCreditIdsRef.current.delete(createdCredit.id);
-          const latestSnap = loadClientSnapshot();
-          if (latestSnap.settings.googleScriptUrl.trim()) {
-            void (async () => {
-              await pushOrderUp(tombstone);
-              await pushCreditUp(createdCredit);
-            })();
-          } else {
-            updateStoreState((curr) => ({
-              ...curr,
-              orders: curr.orders.filter((o) => o.id !== orderId),
-            }));
-          }
-        },
-      });
+      if (hasSheetUrl) {
+        void (async () => {
+          await pushOrderUp(tombstone);
+          await pushCreditUp(createdCredit);
+        })();
+      }
 
       return createdCredit;
     },
-    [markLocalOrderTouched, pushCreditUp, pushOrderUp, showToast, showUndo]
+    [markLocalOrderTouched, pushCreditUp, pushOrderUp]
   );
 
   const createCreditOrder = useCallback(
@@ -3882,62 +3458,18 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       });
 
       syncEpochRef.current += 1;
-      pendingUndoCreditIdsRef.current.add(created.id);
-      showUndo({
-        message: `Credit ${created.orderNumber} saved`,
-        detail: `${created.customerName} • Syncs in 1s`,
-        durationMs: 1000,
-        onUndo: () => {
-          pendingUndoCreditIdsRef.current.delete(created.id);
-          syncEpochRef.current += 1;
-          updateStoreState((curr) => ({
-            ...curr,
-            unpaidCredits: curr.unpaidCredits.filter(
-              (c) => c.id !== created.id
-            ),
-            settings:
-              curr.settings.nextOrderSequence === created.orderSequence + 1
-                ? { ...curr.settings, nextOrderSequence: created.orderSequence }
-                : curr.settings,
-          }));
-          showToast(`Cancelled Credit ${created.orderNumber}`, {
-            tone: "info",
-          });
-        },
-        onCommit: () => {
-          pendingUndoCreditIdsRef.current.delete(created.id);
-          scheduleCreditSync(created.id, true);
-        },
-      });
+      scheduleCreditSync(created.id, true);
       return created;
     },
-    [scheduleCreditSync, showToast, showUndo]
+    [scheduleCreditSync]
   );
 
   const updateCreditEntryItemQty = useCallback(
     (creditId: string, menuItemId: string, delta: number) => {
-      const snap = loadClientSnapshot();
-      if (snap.settings.businessOpen === false) return;
-      const targetBefore = snap.unpaidCredits.find(
-        (c) => c.id === creditId && !c.deleted
-      );
-      if (!targetBefore) return;
-      if (!burstCreditUndoRef.current.has(creditId)) {
-        burstCreditUndoRef.current.set(creditId, targetBefore);
-      }
-
-      const item = targetBefore.items.find((i) => i.menuItemId === menuItemId);
-      const nextQty = (item?.quantity || 0) + delta;
-
+      if (loadClientSnapshot().settings.businessOpen === false) return;
       syncEpochRef.current += 1;
-      const pendingTimer = creditDebounceRef.current.get(creditId);
-      if (pendingTimer) {
-        clearTimeout(pendingTimer);
-        creditDebounceRef.current.delete(creditId);
-      }
-      pendingUndoCreditIdsRef.current.add(creditId);
-
       const nowIso = new Date().toISOString();
+      let deletedNow = false;
       updateStoreState((curr) => ({
         ...curr,
         unpaidCredits: curr.unpaidCredits.map((entry) => {
@@ -3950,6 +3482,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
             )
             .filter((it) => it.quantity > 0);
           if (nextItems.length === 0) {
+            deletedNow = true;
             return {
               ...entry,
               items: [],
@@ -3978,41 +3511,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           };
         }),
       }));
-
-      showUndo({
-        message: item
-          ? nextQty <= 0
-            ? `Removed ${item.name} from credit`
-            : `${item.name} × ${nextQty} (credit updated)`
-          : `Updated credit ${targetBefore.orderNumber}`,
-        detail: "Syncs to Sheets in 1s",
-        durationMs: 1000,
-        coalesceKey: `credit:${creditId}`,
-        onUndo: () => {
-          const baseline = burstCreditUndoRef.current.get(creditId);
-          burstCreditUndoRef.current.delete(creditId);
-          pendingUndoCreditIdsRef.current.delete(creditId);
-          syncEpochRef.current += 1;
-          if (baseline) {
-            updateStoreState((curr) => ({
-              ...curr,
-              unpaidCredits: curr.unpaidCredits.map((c) =>
-                c.id === creditId ? baseline : c
-              ),
-            }));
-          }
-          showToast(`Restored credit ${targetBefore.orderNumber}`, {
-            tone: "info",
-          });
-        },
-        onCommit: () => {
-          burstCreditUndoRef.current.delete(creditId);
-          pendingUndoCreditIdsRef.current.delete(creditId);
-          scheduleCreditSync(creditId, true);
-        },
-      });
+      scheduleCreditSync(creditId, deletedNow);
     },
-    [scheduleCreditSync, showToast, showUndo]
+    [scheduleCreditSync]
   );
 
   const deleteCreditEntry = useCallback(
@@ -4030,7 +3531,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         clearTimeout(pendingTimer);
         creditDebounceRef.current.delete(creditId);
       }
-      burstCreditUndoRef.current.delete(creditId);
       pendingUndoCreditIdsRef.current.add(creditId);
 
       const nowIso = new Date().toISOString();
@@ -4054,8 +3554,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
 
       showUndo({
         message: `Removed day entry ${targetSnapshot.orderNumber}`,
-        detail: `${targetSnapshot.customerName} • Syncing in 1s`,
-        durationMs: 1000,
+        detail: `${targetSnapshot.customerName} • Syncing in 5s`,
+        durationMs: 5000,
         onUndo: () => {
           pendingUndoCreditIdsRef.current.delete(creditId);
           syncEpochRef.current += 1;
@@ -4115,7 +3615,6 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
           clearTimeout(timer);
           creditDebounceRef.current.delete(cid);
         }
-        burstCreditUndoRef.current.delete(cid);
         pendingUndoCreditIdsRef.current.add(cid);
       }
 
@@ -4220,8 +3719,8 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         message: `Cleared ${custName}'s credit account`,
         detail: `${targets.length} ${
           targets.length === 1 ? "entry" : "entries"
-        } • Syncing in 1s`,
-        durationMs: 1000,
+        } • Syncing in 5s`,
+        durationMs: 5000,
         onUndo: () => {
           for (const cid of idSet) {
             pendingUndoCreditIdsRef.current.delete(cid);

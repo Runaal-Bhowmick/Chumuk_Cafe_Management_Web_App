@@ -433,10 +433,20 @@ export default function OrdersAndBillingPage() {
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    const nextQty = item.quantity - 1;
                                     updatePendingOrderItemQty(
                                       order.id,
                                       item.menuItemId,
                                       -1
+                                    );
+                                    showToast(
+                                      nextQty <= 0
+                                        ? `Removed ${item.name} from ${order.orderNumber}`
+                                        : `${item.name} qty updated to ${nextQty}`,
+                                      {
+                                        detail: order.orderNumber,
+                                        tone: nextQty <= 0 ? "info" : "success",
+                                      }
                                     );
                                   }}
                                   aria-label={`Decrease ${item.name}`}
@@ -450,10 +460,15 @@ export default function OrdersAndBillingPage() {
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    const nextQty = item.quantity + 1;
                                     updatePendingOrderItemQty(
                                       order.id,
                                       item.menuItemId,
                                       1
+                                    );
+                                    showToast(
+                                      `${item.name} qty updated to ${nextQty}`,
+                                      { detail: order.orderNumber }
                                     );
                                   }}
                                   aria-label={`Increase ${item.name}`}
@@ -467,6 +482,10 @@ export default function OrdersAndBillingPage() {
                                     removeItemFromPendingOrder(
                                       order.id,
                                       item.menuItemId
+                                    );
+                                    showToast(
+                                      `Removed ${item.name} from ${order.orderNumber}`,
+                                      { tone: "info" }
                                     );
                                   }}
                                   aria-label={`Delete ${item.name}`}
@@ -504,6 +523,9 @@ export default function OrdersAndBillingPage() {
                                 type="button"
                                 onClick={() => {
                                   addMenuItemToPendingOrder(order.id, m);
+                                  showToast(
+                                    `Added ${m.name} to ${order.orderNumber}`
+                                  );
                                 }}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5D1C1] bg-[#FAF2EA] px-2.5 py-1.5 text-xs font-bold text-[#590505] hover:border-[#590505] hover:bg-[#F3E7DC]"
                               >
@@ -641,6 +663,10 @@ export default function OrdersAndBillingPage() {
                           value={order.paymentMethod}
                           onChange={(method) => {
                             updatePendingOrderPaymentMethod(order.id, method);
+                            showToast(`Payment method set to ${method}`, {
+                              detail: `Order ${order.orderNumber}`,
+                              tone: "info",
+                            });
                           }}
                           namePrefix={`edit-${order.id}`}
                         />
@@ -658,6 +684,10 @@ export default function OrdersAndBillingPage() {
                               setInvoiceOrderId(null);
                             }
                             convertPendingOrderToCredit(order.id);
+                            showToast(
+                              `Moved ${order.orderNumber} to Unpaid Credits`,
+                              { detail: order.customerName, tone: "info" }
+                            );
                           }}
                           className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#D4802A]/60 bg-[#FFF5E8] px-3.5 py-2.5 text-left transition-all hover:border-[#590505] hover:bg-[#FDECD7] disabled:cursor-not-allowed disabled:opacity-40"
                         >

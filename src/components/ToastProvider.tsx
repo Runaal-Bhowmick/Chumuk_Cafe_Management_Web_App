@@ -189,7 +189,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       }
 
       const id = nextUndoIdRef.current++;
-      const durationMs = Math.max(250, options.durationMs ?? 1000);
+      const durationMs = Math.max(250, options.durationMs ?? 5000);
 
       const entry: PendingUndoEntry = {
         id,

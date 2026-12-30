@@ -166,6 +166,7 @@ export default function MenuManagerPage() {
       setCategory(res.category);
     }
     setNewCategoryName("");
+    showToast(`Created category "${res.category}"`);
   };
 
   const handleCommitRename = (oldName: string) => {
@@ -184,6 +185,7 @@ export default function MenuManagerPage() {
     }
     setRenamingCategory(null);
     setRenameText("");
+    showToast(`Renamed "${oldName}" to "${cleanNext}"`);
   };
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -208,7 +210,7 @@ export default function MenuManagerPage() {
       return;
     }
 
-    addMenuItem({
+    const created = addMenuItem({
       name: name.trim(),
       description: description.trim(),
       category: resolvedCategory,
@@ -224,6 +226,7 @@ export default function MenuManagerPage() {
     if (resolvedCategory) setCategory(resolvedCategory);
     setAvailable(true);
     setIsFrequent(false);
+    showToast(`Added "${created.name}" to Menu`);
   };
 
   const openEdit = (item: MenuItem) => {
@@ -261,6 +264,7 @@ export default function MenuManagerPage() {
       price: parsed,
     });
     setEditingItem(null);
+    showToast(`Updated "${updatedName}"`);
   };
 
   const filteredItems = useMemo(() => {
@@ -739,7 +743,14 @@ export default function MenuManagerPage() {
                   disabled={isStoreClosed}
                   onClick={() => {
                     if (isStoreClosed) return;
+                    const nextAvailable = !item.available;
                     toggleItemAvailability(item.id);
+                    showToast(
+                      `${item.name} marked ${
+                        nextAvailable ? "Available" : "Sold Out"
+                      }`,
+                      { tone: nextAvailable ? "success" : "info" }
+                    );
                   }}
                   role="switch"
                   aria-checked={item.available}
@@ -763,7 +774,14 @@ export default function MenuManagerPage() {
                     disabled={isStoreClosed}
                     onClick={() => {
                       if (isStoreClosed) return;
+                      const nextFrequent = !item.isFrequent;
                       toggleItemFrequent(item.id);
+                      showToast(
+                        nextFrequent
+                          ? `Marked "${item.name}" as Frequent`
+                          : `Removed "${item.name}" from Frequent`,
+                        { tone: nextFrequent ? "success" : "info" }
+                      );
                     }}
                     title="Toggle Frequent Order"
                     className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${

@@ -14,6 +14,7 @@ import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { normalizeWhatsAppNumber } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { FavouriteCustomer } from "@/lib/types";
+import { useToast } from "@/components/ToastProvider";
 
 export default function FavouritesPage() {
   const {
@@ -25,6 +26,7 @@ export default function FavouritesPage() {
     updateFavouriteCustomer,
     deleteFavouriteCustomer,
   } = useCafeStore();
+  const { showToast } = useToast();
 
   const [name, setName] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
@@ -78,6 +80,9 @@ export default function FavouritesPage() {
     });
     setName("");
     setWhatsappNumber("");
+    showToast(`Saved "${trimmedName}" to Favourites`, {
+      detail: trimmedPhone || "No number",
+    });
   };
 
   const openEdit = (fav: FavouriteCustomer) => {
@@ -111,6 +116,7 @@ export default function FavouritesPage() {
       whatsappNumber: trimmedPhone,
     });
     setEditingFav(null);
+    showToast(`Updated "${trimmedName}"`);
   };
 
   const filteredFavourites = useMemo(() => {

@@ -586,10 +586,21 @@ export default function UnpaidCreditsPage() {
                                       disabled={isStoreClosed}
                                       onClick={() => {
                                         if (isStoreClosed) return;
+                                        const nextQty = item.quantity - 1;
                                         updateCreditEntryItemQty(
                                           entry.id,
                                           item.menuItemId,
                                           -1
+                                        );
+                                        showToast(
+                                          nextQty <= 0
+                                            ? `Removed ${item.name} from ${entry.orderNumber}`
+                                            : `${item.name} qty updated to ${nextQty}`,
+                                          {
+                                            detail: entry.customerName,
+                                            tone:
+                                              nextQty <= 0 ? "info" : "success",
+                                          }
                                         );
                                       }}
                                       aria-label={`Decrease ${item.name} in credit ${entry.orderNumber}`}
@@ -605,10 +616,15 @@ export default function UnpaidCreditsPage() {
                                       disabled={isStoreClosed}
                                       onClick={() => {
                                         if (isStoreClosed) return;
+                                        const nextQty = item.quantity + 1;
                                         updateCreditEntryItemQty(
                                           entry.id,
                                           item.menuItemId,
                                           1
+                                        );
+                                        showToast(
+                                          `${item.name} qty updated to ${nextQty}`,
+                                          { detail: entry.customerName }
                                         );
                                       }}
                                       aria-label={`Increase ${item.name} in credit ${entry.orderNumber}`}
