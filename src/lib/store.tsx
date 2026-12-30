@@ -886,6 +886,7 @@ interface CafeStoreContextValue {
   updatePendingOrderNotes: (orderId: string, notes: string) => void;
   deletePendingOrder: (orderId: string) => void;
   markOrderAsPaid: (orderId: string) => Promise<Order | undefined>;
+  convertPendingOrderToCredit: (orderId: string) => CreditEntry | undefined;
   createCreditOrder: (input: {
     customerName: string;
     whatsappNumber: string;
@@ -3698,6 +3699,124 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     [markLocalOrderTouched, pushOrderUp, showToast, showUndo]
   );
 
+  const convertPendingOrderToCredit = useCallback(
+    (orderId: string): CreditEntry | undefined => {
+      const preSnap = loadClientSnapshot();
+      if (preSnap.settings.businessOpen === false) return undefined;
+      const prevOrder = preSnap.orders.find(
+        (o) => o.id === orderId && o.status === "pending" && !o.deleted
+      );
+      if (!prevOrder || prevOrder.items.length === 0) return undefined;
+
+      markLocalOrderTouched(orderId);
+      const pendingTimer = orderDebounceRef.current.get(orderId);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        orderDebounceRef.current.delete(orderId);
+      }
+      burstOrderUndoRef.current.delete(orderId);
+
+      const nowIso = new Date().toISOString();
+      const hasSheetUrl = Boolean(preSnap.settings.googleScriptUrl.trim());
+      const totals = calculateOrderTotals(
+        prevOrder.items,
+        preSnap.settings.gstRate
+      );
+      const creditCustomerId = allocateCreditCustomerId(
+        preSnap.unpaidCredits,
+        prevOrder.customerName,
+        prevOrder.whatsappNumber,
+        preSnap.settings.defaultCountryCode
+      );
+      const tombstone: Order = {
+        ...prevOrder,
+        deleted: true,
+        updatedAt: nowIso,
+        sheetSyncStatus: hasSheetUrl ? "pending" : prevOrder.sheetSyncStatus,
+      };
+      const creditNumber = prevOrder.orderNumber || prevOrder.id;
+      const createdCredit: CreditEntry = {
+        id: creditNumber,
+        creditCustomerId,
+        businessDate: prevOrder.businessDate || getLocalDateKey(),
+        orderSequence: prevOrder.orderSequence,
+        orderNumber: creditNumber,
+        customerName: prevOrder.customerName,
+        whatsappNumber: prevOrder.whatsappNumber,
+        items: prevOrder.items.filter((i) => i.quantity > 0),
+        subtotal: totals.subtotal,
+        gstRate: totals.gstRate,
+        gstAmount: totals.gstAmount,
+        total: totals.total,
+        ...(prevOrder.notes?.trim() ? { notes: prevOrder.notes.trim() } : {}),
+        createdAt: prevOrder.createdAt || nowIso,
+        updatedAt: nowIso,
+        status: "unpaid",
+        sheetSyncStatus: hasSheetUrl ? "pending" : "idle",
+      };
+
+      pendingUndoOrderIdsRef.current.add(orderId);
+      pendingUndoCreditIdsRef.current.add(createdCredit.id);
+      syncEpochRef.current += 1;
+
+      updateStoreState((curr) => ({
+        ...curr,
+        orders: curr.orders.map((o) => (o.id === orderId ? tombstone : o)),
+        unpaidCredits: [
+          createdCredit,
+          ...curr.unpaidCredits.filter((c) => c.id !== createdCredit.id),
+        ],
+      }));
+
+      showUndo({
+        message: `Moved ${creditNumber} to Unpaid Credits`,
+        detail: `${prevOrder.customerName} • Syncing in 1s`,
+        durationMs: 1000,
+        onUndo: () => {
+          pendingUndoOrderIdsRef.current.delete(orderId);
+          pendingUndoCreditIdsRef.current.delete(createdCredit.id);
+          markLocalOrderTouched(orderId);
+          syncEpochRef.current += 1;
+          updateStoreState((curr) => {
+            const exists = curr.orders.some((o) => o.id === orderId);
+            return {
+              ...curr,
+              orders: exists
+                ? curr.orders.map((o) => (o.id === orderId ? prevOrder : o))
+                : [prevOrder, ...curr.orders],
+              unpaidCredits: curr.unpaidCredits.filter(
+                (c) => c.id !== createdCredit.id
+              ),
+            };
+          });
+          showToast(`Restored ${creditNumber} to Pending Payment`, {
+            detail: prevOrder.customerName,
+            tone: "info",
+          });
+        },
+        onCommit: () => {
+          pendingUndoOrderIdsRef.current.delete(orderId);
+          pendingUndoCreditIdsRef.current.delete(createdCredit.id);
+          const latestSnap = loadClientSnapshot();
+          if (latestSnap.settings.googleScriptUrl.trim()) {
+            void (async () => {
+              await pushOrderUp(tombstone);
+              await pushCreditUp(createdCredit);
+            })();
+          } else {
+            updateStoreState((curr) => ({
+              ...curr,
+              orders: curr.orders.filter((o) => o.id !== orderId),
+            }));
+          }
+        },
+      });
+
+      return createdCredit;
+    },
+    [markLocalOrderTouched, pushCreditUp, pushOrderUp, showToast, showUndo]
+  );
+
   const createCreditOrder = useCallback(
     (input: {
       customerName: string;
@@ -5216,6 +5335,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
     updatePendingOrderNotes,
     deletePendingOrder,
     markOrderAsPaid,
+    convertPendingOrderToCredit,
     createCreditOrder,
     updateCreditEntryItemQty,
     deleteCreditEntry,

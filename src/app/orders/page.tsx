@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Wallet,
 } from "lucide-react";
 import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { InvoiceModal } from "@/components/InvoiceModal";
@@ -45,6 +46,7 @@ export default function OrdersAndBillingPage() {
     updatePendingOrderCustomer,
     updatePendingOrderNotes,
     deletePendingOrder,
+    convertPendingOrderToCredit,
     retrySheetSync,
   } = useCafeStore();
   const { showToast } = useToast();
@@ -631,7 +633,7 @@ export default function OrdersAndBillingPage() {
                       </div>
 
                       {/* Update Payment Method */}
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#6E4B43]">
                           Payment Method
                         </p>
@@ -642,6 +644,40 @@ export default function OrdersAndBillingPage() {
                           }}
                           namePrefix={`edit-${order.id}`}
                         />
+                        <button
+                          type="button"
+                          disabled={isStoreClosed || order.items.length === 0}
+                          onClick={() => {
+                            if (isStoreClosed || order.items.length === 0) {
+                              return;
+                            }
+                            if (expandedOrderId === order.id) {
+                              setExpandedOrderId(null);
+                            }
+                            if (invoiceOrderId === order.id) {
+                              setInvoiceOrderId(null);
+                            }
+                            convertPendingOrderToCredit(order.id);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#D4802A]/60 bg-[#FFF5E8] px-3.5 py-2.5 text-left transition-all hover:border-[#590505] hover:bg-[#FDECD7] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D4802A]/20 text-[#590505]">
+                              <Wallet className="h-4 w-4 text-[#D4802A]" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-[#590505]">
+                                Change to Unpaid Credits (Pay Later)
+                              </p>
+                              <p className="text-[11px] text-[#6E4B43]">
+                                Moves this order out of Pending Payment into the Unpaid Credits ledger
+                              </p>
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-full border border-[#590505]/25 bg-[#590505] px-2.5 py-1 font-mono text-[11px] font-extrabold text-[#FBE5C8]">
+                            Move
+                          </span>
+                        </button>
                       </div>
 
                       {/* Live Subtotal & GST Preview */}
