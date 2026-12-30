@@ -16,8 +16,9 @@ import {
   BusinessClosedNotice,
   BusinessToggleButton,
 } from "@/components/BusinessStatusControls";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { OrderBuilder } from "@/components/OrderBuilder";
-import { formatCurrency, formatOrderNumber } from "@/lib/format";
+import { formatOrderNumber } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 
 export default function HomePage() {
@@ -117,15 +118,19 @@ export default function HomePage() {
               {hydrated && <BusinessToggleButton variant="hero" />}
             </div>
             <p className="mt-3 font-mono text-4xl font-extrabold tracking-tight text-[#FBE5C8] sm:text-5xl">
-              {hydrated
-                ? formatCurrency(todayRevenue, settings.currencySymbol, true)
-                : `${settings.currencySymbol}0.00`}
+              <AnimatedNumber
+                value={hydrated ? todayRevenue : 0}
+                mode="currency"
+                currencySymbol={settings.currencySymbol}
+                alwaysShowDecimals
+              />
             </p>
             <p className="mt-1.5 text-sm text-[#FBE5C8]/80">
               Real-time revenue from{" "}
-              <span className="font-mono font-bold text-[#D4802A]">
-                {hydrated ? todayCompletedCount : 0}
-              </span>{" "}
+              <AnimatedNumber
+                value={hydrated ? todayCompletedCount : 0}
+                className="font-mono font-bold text-[#D4802A]"
+              />{" "}
               completed {todayCompletedCount === 1 ? "order" : "orders"} today
             </p>
           </div>
@@ -147,7 +152,10 @@ export default function HomePage() {
                 Pending Queue
               </p>
               <p className="font-mono text-base font-extrabold text-[#FBE5C8]">
-                {hydrated ? pendingOrders.length : 0} Active
+                <AnimatedNumber
+                  value={hydrated ? pendingOrders.length : 0}
+                  suffix=" Active"
+                />
               </p>
             </Link>
           </div>
@@ -211,7 +219,10 @@ export default function HomePage() {
                 <ReceiptText className="h-5 w-5 text-[#D4802A] sm:h-6 sm:w-6" />
               </span>
               <span className="whitespace-nowrap rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
-                {hydrated ? pendingOrders.length : 0} Pending
+                <AnimatedNumber
+                  value={hydrated ? pendingOrders.length : 0}
+                  suffix=" Pending"
+                />
               </span>
             </div>
             <div className="mt-4 sm:mt-5">
@@ -253,9 +264,12 @@ export default function HomePage() {
                 <Wallet className="h-5 w-5 text-[#D4802A] sm:h-6 sm:w-6" />
               </span>
               <span className="whitespace-nowrap rounded-full border border-[#D4802A]/40 bg-[#FDECD7] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#590505]">
-                {hydrated
-                  ? `${formatCurrency(unpaidTotalDue, settings.currencySymbol)} Due`
-                  : `${settings.currencySymbol}0 Due`}
+                <AnimatedNumber
+                  value={hydrated ? unpaidTotalDue : 0}
+                  mode="currency"
+                  currencySymbol={settings.currencySymbol}
+                  suffix=" Due"
+                />
               </span>
             </div>
             <div className="mt-4 sm:mt-5">

@@ -299,7 +299,7 @@ export default function OrderHistoryPage() {
                   </p>
                 )}
                 <p className="font-mono text-[11px] text-[#96736A]">
-                  WA: {order.whatsappNumber} •{" "}
+                  WA: {order.whatsappNumber || "Not provided"} •{" "}
                   {formatDisplayDateTime(order.completedAt || order.createdAt)}
                 </p>
               </div>

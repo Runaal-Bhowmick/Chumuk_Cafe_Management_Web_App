@@ -52,32 +52,35 @@ export default function FavouritesPage() {
       return;
     }
 
-    const normalized = normalizeWhatsAppNumber(
-      trimmedPhone,
-      settings.defaultCountryCode
-    );
-    if (!normalized || normalized.length < 10) {
-      setFormError("Please enter a valid 10-digit WhatsApp number.");
+  const normalized = trimmedPhone
+      ? normalizeWhatsAppNumber(trimmedPhone, settings.defaultCountryCode)
+      : "";
+    if (trimmedPhone && (!normalized || normalized.length < 10)) {
+      setFormError("Please enter a valid 10-digit WhatsApp number (or leave blank).");
       return;
     }
 
-    const duplicate = favourites.find(
-      (f) =>
-        normalizeWhatsAppNumber(f.whatsappNumber, settings.defaultCountryCode) ===
-        normalized
-    );
-    if (duplicate) {
-      setFormError(
-        `This WhatsApp number is already saved under "${duplicate.name}".`
+    if (normalized) {
+      const duplicate = favourites.find(
+        (f) =>
+          normalizeWhatsAppNumber(f.whatsappNumber, settings.defaultCountryCode) ===
+          normalized
       );
-      return;
+      if (duplicate) {
+        setFormError(
+          `This WhatsApp number is already saved under "${duplicate.name}".`
+        );
+        return;
+      }
     }
 
     addFavouriteCustomer({
       name: trimmedName,
       whatsappNumber: trimmedPhone,
     });
-    showToast(`Saved "${trimmedName}" to Favourites`, { detail: trimmedPhone });
+    showToast(`Saved "${trimmedName}" to Favourites`, {
+      detail: trimmedPhone || "Saved regular customer",
+    });
     setName("");
     setWhatsappNumber("");
   };
@@ -98,19 +101,23 @@ export default function FavouritesPage() {
       setEditError("Name cannot be empty.");
       return;
     }
-    const normalized = normalizeWhatsAppNumber(
-      trimmedPhone,
-      settings.defaultCountryCode
-    );
-    if (!normalized || normalized.length < 10) {
-      setEditError("Enter a valid WhatsApp number.");
-      return;
+    if (trimmedPhone) {
+      const normalized = normalizeWhatsAppNumber(
+        trimmedPhone,
+        settings.defaultCountryCode
+      );
+      if (!normalized || normalized.length < 10) {
+        setEditError("Enter a valid WhatsApp number (or leave blank).");
+        return;
+      }
     }
     updateFavouriteCustomer(editingFav.id, {
       name: trimmedName,
       whatsappNumber: trimmedPhone,
     });
-    showToast(`Updated "${trimmedName}"`, { detail: trimmedPhone });
+    showToast(`Updated "${trimmedName}"`, {
+      detail: trimmedPhone || undefined,
+    });
     setEditingFav(null);
   };
 
@@ -183,7 +190,7 @@ export default function FavouritesPage() {
               htmlFor="fav-customer-whatsapp"
               className="mb-1 block text-xs font-bold text-[#2D0A0A]"
             >
-              WhatsApp Number
+              WhatsApp Number (Optional)
             </label>
             <input
               id="fav-customer-whatsapp"
@@ -191,7 +198,7 @@ export default function FavouritesPage() {
               inputMode="tel"
               value={whatsappNumber}
               onChange={(e) => setWhatsappNumber(e.target.value)}
-              placeholder="e.g., 9876543210"
+              placeholder="e.g., 9876543210 (optional)"
               className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 font-mono text-sm text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
             />
           </div>
@@ -259,7 +266,7 @@ export default function FavouritesPage() {
                   </h3>
                 </div>
                 <p className="mt-1 font-mono text-xs font-semibold text-[#6E4B43]">
-                  WA: {fav.whatsappNumber}
+                  WA: {fav.whatsappNumber || "Not provided"}
                 </p>
               </div>
 
@@ -334,14 +341,14 @@ export default function FavouritesPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
-                WhatsApp Number
+                WhatsApp Number (Optional)
               </label>
               <input
                 type="tel"
                 inputMode="tel"
                 value={editPhone}
                 onChange={(e) => setEditPhone(e.target.value)}
-                required
+                placeholder="e.g., 9876543210 (optional)"
                 className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
               />
             </div>

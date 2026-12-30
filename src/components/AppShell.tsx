@@ -9,14 +9,12 @@ import {
   History,
   Home,
   LogOut,
-  Menu,
   Plus,
   ReceiptText,
   Settings,
   Star,
   UtensilsCrossed,
   Wallet,
-  X,
 } from "lucide-react";
 import { ThemeToggleButton } from "./ThemeToggleButton";
 import { withBasePath } from "@/lib/basePath";
@@ -108,6 +106,32 @@ function normalizeRoutePath(path?: string | null): string {
 
 function isRouteActive(currentPath: string, href: string): boolean {
   return normalizeRoutePath(currentPath) === normalizeRoutePath(href);
+}
+
+/** Smooth 3-bar Hamburger icon that morphs cleanly into a Cross (X) when open. */
+function MorphingMenuIcon({ open }: { open: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative flex h-5 w-5 items-center justify-center"
+    >
+      <span
+        className={`absolute h-[2px] w-[18px] rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          open ? "translate-y-0 rotate-45" : "-translate-y-[5.5px] rotate-0"
+        }`}
+      />
+      <span
+        className={`absolute h-[2px] w-[18px] rounded-full bg-current transition-[transform,opacity] duration-200 ease-out ${
+          open ? "scale-x-0 opacity-0" : "scale-x-100 opacity-100"
+        }`}
+      />
+      <span
+        className={`absolute h-[2px] w-[18px] rounded-full bg-current transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          open ? "translate-y-0 -rotate-45" : "translate-y-[5.5px] rotate-0"
+        }`}
+      />
+    </span>
+  );
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -322,16 +346,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : (
     <div className="min-h-screen flex flex-col bg-[#FBEADB] text-[#2D0A0A]">
       {/* Dedicated Permanent Header */}
-      <header className="no-print sticky top-0 z-40 w-full border-b border-[#E5D1C1] bg-[#FFF9F2]/95 backdrop-blur-md">
+      <header className="no-print sticky top-0 z-[60] w-full border-b border-[#E5D1C1] bg-[#FFF9F2]/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          {/* Left: Hamburger Menu */}
+          {/* Left: Morphing Hamburger <-> Cross Menu Button */}
           <button
             type="button"
-            onClick={openDrawer}
-            aria-label="Open menu"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-[#E5D1C1] bg-[#FFF9F2] text-[#590505] transition-colors hover:border-[#590505]/40 hover:bg-[#FBEADB] active:scale-[0.98]"
+            onClick={() => (drawerOpen ? closeDrawerNow() : openDrawer())}
+            aria-label={drawerOpen ? "Close menu" : "Open menu"}
+            aria-expanded={drawerOpen}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-[10px] border text-[#590505] transition-colors active:scale-[0.98] ${
+              drawerOpen
+                ? "border-[#590505]/45 bg-[#FBEADB]"
+                : "border-[#E5D1C1] bg-[#FFF9F2] hover:border-[#590505]/40 hover:bg-[#FBEADB]"
+            }`}
           >
-            <Menu className="h-5 w-5" />
+            <MorphingMenuIcon open={drawerOpen} />
           </button>
 
           {/* Center: Chumuk Cafe Logo (Logo-only by default, optional text via Settings) */}
@@ -403,7 +432,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Slide-out Hamburger Global Navigation Menu */}
       <div
-        className={`fixed inset-0 z-50 flex transition-[visibility] duration-0 ${
+        className={`fixed inset-x-0 top-16 bottom-0 z-50 flex transition-[visibility] duration-0 ${
           drawerOpen ? "visible" : "invisible pointer-events-none"
         }`}
         style={{ transitionDelay: drawerOpen ? "0ms" : "320ms" }}
@@ -417,14 +446,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div
           aria-hidden="true"
           onClick={closeDrawerNow}
-          className={`fixed inset-0 bg-[#3B0202]/50 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${
+          className={`fixed inset-x-0 top-16 bottom-0 bg-[#3B0202]/50 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${
             drawerOpen ? "opacity-100" : "opacity-0"
           }`}
         />
 
         {/* Drawer Panel */}
         <aside
-          className={`relative z-10 m-2.5 flex h-[calc(100dvh-1.25rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-2xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:m-3 sm:h-[calc(100dvh-1.5rem)] ${
+          className={`relative z-10 m-2.5 flex h-[calc(100dvh-4rem-1.25rem)] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-3xl border border-[#E5D1C1] bg-[#FFF9F2] shadow-2xl transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform sm:m-3 sm:h-[calc(100dvh-4rem-1.5rem)] ${
             drawerOpen
               ? "translate-x-0 scale-100 opacity-100"
               : "-translate-x-[108%] scale-[0.97] opacity-0"
@@ -443,18 +472,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {settings.cafeName}
                 </p>
                 <p className="font-mono text-[11px] uppercase tracking-wider text-[#D4802A]">
-                  Menu & Navigation
+                  Menu &amp; Navigation
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={closeDrawerNow}
-              aria-label="Close menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-[#FBE5C8] hover:bg-white/10"
-            >
-              <X className="h-5 w-5" />
-            </button>
           </div>
 
           <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Hamburger Menu Navigation">
@@ -615,7 +636,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
         <button
           type="button"
-          onClick={openDrawer}
+          onClick={() => (drawerOpen ? closeDrawerNow() : openDrawer())}
           aria-expanded={drawerOpen}
           className={`relative z-10 flex h-16 flex-col items-center justify-start gap-1 pt-2 text-xs font-semibold transition-colors duration-200 ${
             activeBottomIdx === 4 ? "font-bold text-[#590505]" : "text-[#6E4B43]"
@@ -626,7 +647,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               activeBottomIdx === 4 ? "text-[#FBE5C8]" : ""
             }`}
           >
-            <Menu className="h-5 w-5" />
+            <MorphingMenuIcon open={drawerOpen} />
           </span>
           More
         </button>

@@ -206,7 +206,7 @@ export function OrderBuilder({
       setWhatsappNumber(found.whatsappNumber);
       setFormError("");
       showToast(`Selected ${found.name}`, {
-        detail: found.whatsappNumber,
+        detail: found.whatsappNumber || "Saved regular customer",
         tone: "info",
       });
     }
@@ -223,13 +223,18 @@ export function OrderBuilder({
       setFormError("Enter the customer's name.");
       return false;
     }
-    const normalizedPhone = normalizeWhatsAppNumber(
-      whatsappNumber,
-      settings.defaultCountryCode
-    );
-    if (!normalizedPhone || normalizedPhone.length < 10) {
-      setFormError("Enter a valid WhatsApp number (e.g. 10-digit mobile number).");
-      return false;
+    const trimmedPhone = whatsappNumber.trim();
+    if (trimmedPhone) {
+      const normalizedPhone = normalizeWhatsAppNumber(
+        trimmedPhone,
+        settings.defaultCountryCode
+      );
+      if (!normalizedPhone || normalizedPhone.length < 10) {
+        setFormError(
+          "Enter a valid 10-digit WhatsApp number (or leave blank)."
+        );
+        return false;
+      }
     }
     return true;
   };
@@ -754,7 +759,9 @@ export function OrderBuilder({
                   </option>
                   {favourites.map((fav) => (
                     <option key={fav.id} value={fav.id}>
-                      {fav.name} — {fav.whatsappNumber}
+                      {fav.whatsappNumber
+                        ? `${fav.name} — ${fav.whatsappNumber}`
+                        : fav.name}
                     </option>
                   ))}
                 </select>
@@ -784,7 +791,7 @@ export function OrderBuilder({
                   htmlFor="order-customer-whatsapp"
                   className="mb-1 block text-xs font-bold text-[#2D0A0A]"
                 >
-                  WhatsApp Number
+                  WhatsApp Number (Optional)
                 </label>
                 <input
                   id="order-customer-whatsapp"
@@ -795,7 +802,7 @@ export function OrderBuilder({
                     setSelectedFavouriteId("");
                     setWhatsappNumber(e.target.value);
                   }}
-                  placeholder="e.g., 9876543210"
+                  placeholder="e.g., 9876543210 (optional)"
                   className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3.5 py-2.5 font-mono text-sm text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none focus:ring-2 focus:ring-[#590505]/15"
                 />
               </div>
@@ -851,7 +858,7 @@ export function OrderBuilder({
                     Unpaid (Customer Credit / Pay Later)
                   </p>
                   <p className="text-[11px] text-[#6E4B43]">
-                    Saves to Unpaid Credits ledger under this customer&apos;s WhatsApp number so multi-day credits add up automatically.
+                    Saves to Unpaid Credits ledger under this customer&apos;s WhatsApp number (or name if blank) so multi-day credits add up cleanly.
                   </p>
                 </div>
               </label>

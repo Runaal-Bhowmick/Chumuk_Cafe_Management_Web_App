@@ -235,7 +235,7 @@ export function InvoiceModal({
                 WhatsApp
               </p>
               <p className="mt-0.5 font-mono text-sm font-bold text-[#2D0A0A]">
-                {effectiveOrder.whatsappNumber}
+                {effectiveOrder.whatsappNumber || "Not Provided"}
               </p>
             </div>
             <div>
@@ -397,7 +397,9 @@ export function InvoiceModal({
                 disabled
                 className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#E5D1C1] bg-[#F2DFCF] px-4 py-3 text-sm font-bold text-[#96736A]"
               >
-                Invalid WhatsApp Number
+                {effectiveOrder.whatsappNumber.trim()
+                  ? "Invalid WhatsApp Number"
+                  : "No WhatsApp Number Provided"}
               </button>
             )}
 

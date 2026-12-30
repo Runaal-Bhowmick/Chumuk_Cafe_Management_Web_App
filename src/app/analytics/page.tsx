@@ -12,6 +12,7 @@ import {
 import { formatCurrency, parseSheetTimestamp, roundMoney } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { AnalyticsPeriod, SheetLedgerRow } from "@/lib/types";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { useToast } from "@/components/ToastProvider";
 
 interface NormalizedTxn {
@@ -435,7 +436,10 @@ export default function AnalyticsPage() {
             ) : (
               <>
                 <Database className="h-3.5 w-3.5 text-[#D4802A]" />
-                <span>Internal Cache ({mergedTxns.length} orders)</span>
+                <span>
+                  Internal Cache (
+                  <AnimatedNumber value={mergedTxns.length} suffix=" orders" />)
+                </span>
               </>
             )}
           </span>
@@ -522,7 +526,12 @@ export default function AnalyticsPage() {
             Today&apos;s Running Total
           </p>
           <p className="mt-2 font-mono text-2xl font-extrabold text-[#FBE5C8]">
-            {formatCurrency(todayRevenue, settings.currencySymbol, true)}
+            <AnimatedNumber
+              value={todayRevenue}
+              mode="currency"
+              currencySymbol={settings.currencySymbol}
+              alwaysShowDecimals
+            />
           </p>
           <p className="mt-1 text-xs text-[#FBE5C8]/80">
             Current{" "}
@@ -535,11 +544,12 @@ export default function AnalyticsPage() {
               : "Year"}
             :{" "}
             <strong className="font-mono text-[#D4802A]">
-              {formatCurrency(
-                currentBucket?.revenue || 0,
-                settings.currencySymbol,
-                true
-              )}
+              <AnimatedNumber
+                value={currentBucket?.revenue || 0}
+                mode="currency"
+                currencySymbol={settings.currencySymbol}
+                alwaysShowDecimals
+              />
             </strong>
           </p>
         </div>
@@ -549,12 +559,22 @@ export default function AnalyticsPage() {
             {period.toUpperCase()} Window Revenue
           </p>
           <p className="mt-2 font-mono text-2xl font-extrabold text-[#590505]">
-            {formatCurrency(periodTotals.revenue, settings.currencySymbol, true)}
+            <AnimatedNumber
+              value={periodTotals.revenue}
+              mode="currency"
+              currencySymbol={settings.currencySymbol}
+              alwaysShowDecimals
+            />
           </p>
           <p className="mt-1 text-xs text-[#6E4B43]">
             All-time total:{" "}
             <span className="font-mono font-bold text-[#2D0A0A]">
-              {formatCurrency(allTimeRevenue, settings.currencySymbol, true)}
+              <AnimatedNumber
+                value={allTimeRevenue}
+                mode="currency"
+                currencySymbol={settings.currencySymbol}
+                alwaysShowDecimals
+              />
             </span>
           </p>
         </div>
@@ -564,12 +584,17 @@ export default function AnalyticsPage() {
             Orders in View
           </p>
           <p className="mt-2 font-mono text-2xl font-extrabold text-[#590505]">
-            {periodTotals.orders}
+            <AnimatedNumber value={periodTotals.orders} />
           </p>
           <p className="mt-1 text-xs text-[#6E4B43]">
             Avg Order:{" "}
             <span className="font-mono font-bold text-[#2D0A0A]">
-              {formatCurrency(periodTotals.avg, settings.currencySymbol, true)}
+              <AnimatedNumber
+                value={periodTotals.avg}
+                mode="currency"
+                currencySymbol={settings.currencySymbol}
+                alwaysShowDecimals
+              />
             </span>
           </p>
         </div>
@@ -579,12 +604,17 @@ export default function AnalyticsPage() {
             GST Collected
           </p>
           <p className="mt-2 font-mono text-2xl font-extrabold text-[#590505]">
-            {formatCurrency(periodTotals.gst, settings.currencySymbol, true)}
+            <AnimatedNumber
+              value={periodTotals.gst}
+              mode="currency"
+              currencySymbol={settings.currencySymbol}
+              alwaysShowDecimals
+            />
           </p>
           <p className="mt-1 text-xs text-[#6E4B43]">
             Active GST rate:{" "}
             <span className="font-mono font-bold text-[#2D0A0A]">
-              {settings.gstRate}%
+              <AnimatedNumber value={settings.gstRate} suffix="%" />
             </span>
           </p>
         </div>
@@ -624,9 +654,15 @@ export default function AnalyticsPage() {
                 className="flex min-w-[52px] flex-1 flex-col items-center gap-2"
               >
                 <span className="font-mono text-[10px] font-bold text-[#2D0A0A]">
-                  {bucket.revenue > 0
-                    ? formatCurrency(bucket.revenue, settings.currencySymbol)
-                    : "—"}
+                  {bucket.revenue > 0 ? (
+                    <AnimatedNumber
+                      value={bucket.revenue}
+                      mode="currency"
+                      currencySymbol={settings.currencySymbol}
+                    />
+                  ) : (
+                    "—"
+                  )}
                 </span>
                 <div className="flex h-36 w-full items-end justify-center rounded-xl bg-[#FBEADB] p-1">
                   <div
@@ -650,7 +686,7 @@ export default function AnalyticsPage() {
                     {bucket.label}
                   </p>
                   <p className="font-mono text-[10px] text-[#6E4B43]">
-                    {bucket.orders} ord
+                    <AnimatedNumber value={bucket.orders} suffix=" ord" />
                   </p>
                 </div>
               </div>
@@ -673,15 +709,16 @@ export default function AnalyticsPage() {
               <div>
                 <p className="text-sm font-extrabold text-[#590505]">{method}</p>
                 <p className="font-mono text-xs text-[#6E4B43]">
-                  {paymentSplit.counts[method]} orders
+                  <AnimatedNumber value={paymentSplit.counts[method]} suffix=" orders" />
                 </p>
               </div>
               <p className="font-mono text-sm font-extrabold text-[#2D0A0A]">
-                {formatCurrency(
-                  paymentSplit.totals[method],
-                  settings.currencySymbol,
-                  true
-                )}
+                <AnimatedNumber
+                  value={paymentSplit.totals[method]}
+                  mode="currency"
+                  currencySymbol={settings.currencySymbol}
+                  alwaysShowDecimals
+                />
               </p>
             </div>
           ))}
@@ -711,13 +748,23 @@ export default function AnalyticsPage() {
                         {b.label}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-[#6E4B43]">
-                        {b.orders}
+                        <AnimatedNumber value={b.orders} />
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-[#6E4B43]">
-                        {formatCurrency(b.gst, settings.currencySymbol, true)}
+                        <AnimatedNumber
+                          value={b.gst}
+                          mode="currency"
+                          currencySymbol={settings.currencySymbol}
+                          alwaysShowDecimals
+                        />
                       </td>
                       <td className="py-2.5 pl-3 text-right font-mono font-extrabold text-[#590505]">
-                        {formatCurrency(b.revenue, settings.currencySymbol, true)}
+                        <AnimatedNumber
+                          value={b.revenue}
+                          mode="currency"
+                          currencySymbol={settings.currencySymbol}
+                          alwaysShowDecimals
+                        />
                       </td>
                     </tr>
                   ))}

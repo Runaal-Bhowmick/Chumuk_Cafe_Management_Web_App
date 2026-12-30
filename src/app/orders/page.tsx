@@ -348,7 +348,7 @@ export default function OrdersAndBillingPage() {
                         </span>
                       </div>
                       <p className="font-mono text-xs text-[#6E4B43]">
-                        WA: {order.whatsappNumber} •{" "}
+                        WA: {order.whatsappNumber || "Not provided"} •{" "}
                         {order.items.reduce((s, i) => s + i.quantity, 0)} items
                         {" • "}
                         {formatDisplayDateTime(order.createdAt)}
@@ -582,7 +582,7 @@ export default function OrdersAndBillingPage() {
                               htmlFor={`edit-wa-${order.id}`}
                               className="mb-1 block text-[11px] font-bold text-[#2D0A0A]"
                             >
-                              WhatsApp Number
+                              WhatsApp Number (Optional)
                             </label>
                             <input
                               id={`edit-wa-${order.id}`}
@@ -607,7 +607,7 @@ export default function OrdersAndBillingPage() {
                                   );
                                 }
                               }}
-                              placeholder="WhatsApp number"
+                              placeholder="Optional WhatsApp number"
                               className="w-full rounded-xl border border-[#E5D1C1] bg-[#FFF9F2] px-3 py-2 font-mono text-xs font-medium text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
                             />
                           </div>
@@ -808,7 +808,7 @@ export default function OrdersAndBillingPage() {
                     )}
                   </div>
                   <p className="font-mono text-xs text-[#6E4B43]">
-                    WA: {order.whatsappNumber} •{" "}
+                    WA: {order.whatsappNumber || "Not provided"} •{" "}
                     {formatDisplayDateTime(order.completedAt || order.createdAt)}
                   </p>
                   {order.notes?.trim() && (
