@@ -162,7 +162,6 @@ export default function MenuManagerPage() {
       setCategoryError(res.error || "Could not create category.");
       return;
     }
-    showToast(`Created category "${res.category}"`);
     if (res.category && !category) {
       setCategory(res.category);
     }
@@ -183,7 +182,6 @@ export default function MenuManagerPage() {
     ) {
       setCategoryFilter(cleanNext);
     }
-    showToast(`Renamed "${oldName}" to "${cleanNext}"`, { tone: "info" });
     setRenamingCategory(null);
     setRenameText("");
   };
@@ -210,7 +208,7 @@ export default function MenuManagerPage() {
       return;
     }
 
-    const created = addMenuItem({
+    addMenuItem({
       name: name.trim(),
       description: description.trim(),
       category: resolvedCategory,
@@ -219,12 +217,6 @@ export default function MenuManagerPage() {
       isFrequent,
     });
 
-    showToast(`Added "${created.name}" to Menu`, {
-      detail: [
-        created.category || "Uncategorized",
-        formatCurrency(created.price, settings.currencySymbol),
-      ].join(" • "),
-    });
     setName("");
     setDescription("");
     setPrice("");
@@ -267,12 +259,6 @@ export default function MenuManagerPage() {
       description: editDescription.trim(),
       category: resolvedCategory,
       price: parsed,
-    });
-    showToast(`Updated "${updatedName}"`, {
-      detail: [
-        resolvedCategory || "Uncategorized",
-        formatCurrency(parsed, settings.currencySymbol),
-      ].join(" • "),
     });
     setEditingItem(null);
   };
@@ -474,10 +460,6 @@ export default function MenuManagerPage() {
                       ) {
                         setCategoryFilter("all");
                       }
-                      showToast(
-                        `Deleted category "${cat}" (items moved to Uncategorized)`,
-                        { tone: "info" }
-                      );
                     }}
                     aria-label={`Delete ${cat} category`}
                     className={`rounded-md p-1 transition-colors ${
@@ -758,12 +740,6 @@ export default function MenuManagerPage() {
                   onClick={() => {
                     if (isStoreClosed) return;
                     toggleItemAvailability(item.id);
-                    showToast(
-                      item.available
-                        ? `"${item.name}" marked Sold Out`
-                        : `"${item.name}" marked Available`,
-                      { tone: item.available ? "info" : "success" }
-                    );
                   }}
                   role="switch"
                   aria-checked={item.available}
@@ -788,12 +764,6 @@ export default function MenuManagerPage() {
                     onClick={() => {
                       if (isStoreClosed) return;
                       toggleItemFrequent(item.id);
-                      showToast(
-                        item.isFrequent
-                          ? `Removed "${item.name}" from Frequent`
-                          : `Marked "${item.name}" as Frequent`,
-                        { tone: "info" }
-                      );
                     }}
                     title="Toggle Frequent Order"
                     className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -823,9 +793,6 @@ export default function MenuManagerPage() {
                     onClick={() => {
                       if (isStoreClosed) return;
                       deleteMenuItem(item.id);
-                      showToast(`Deleted "${item.name}" from Menu`, {
-                        tone: "info",
-                      });
                     }}
                     aria-label={`Delete ${item.name}`}
                     className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-1.5 text-[#EF4444] hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50"

@@ -47,6 +47,8 @@ export function OrderBuilder({
     menuItems,
     menuCategories,
     favourites,
+    pendingOrders,
+    unpaidCredits,
     settings,
     nextOrderNumber,
     createPendingOrder,
@@ -266,13 +268,6 @@ export function OrderBuilder({
         paymentLabel: "Unpaid Credit",
         kind: "unpaid",
       });
-      showToast(`Added to Unpaid Credits (${credit.orderNumber})`, {
-        detail: `${credit.customerName} • ${formatCurrency(
-          credit.total,
-          settings.currencySymbol,
-          true
-        )} (Pay Later)`,
-      });
       return;
     }
 
@@ -299,13 +294,6 @@ export function OrderBuilder({
       total: order.total,
       paymentLabel: order.paymentMethod,
       kind: "pending",
-    });
-    showToast(`Order ${order.orderNumber} created`, {
-      detail: `${order.customerName} • ${formatCurrency(
-        order.total,
-        settings.currencySymbol,
-        true
-      )} (${order.paymentMethod})`,
     });
     if (onOrderCreated) onOrderCreated(order);
   };
@@ -348,8 +336,14 @@ export function OrderBuilder({
         </div>
       )}
 
-      {/* Confirmation Banner after creating order or unpaid credit */}
-      {createdSummary && (
+      {/* Confirmation Banner after creating order or unpaid credit (auto-hides if Undo cancels) */}
+      {createdSummary &&
+        ((createdSummary.kind === "pending" &&
+          pendingOrders.some((o) => o.id === createdSummary.id)) ||
+          (createdSummary.kind === "unpaid" &&
+            unpaidCredits.some(
+              (c) => c.id === createdSummary.id && !c.deleted
+            ))) && (
         <div
           key={createdSummary.id}
           className={`animate-scene-enter flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${

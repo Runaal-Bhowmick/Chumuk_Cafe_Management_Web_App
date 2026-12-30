@@ -216,14 +216,6 @@ export default function UnpaidCreditsPage() {
         setExpandedCustomerKey(null);
       }
       setClearModalGroup(null);
-      showToast(`Cleared ${targetGroup.customerName}'s credit account`, {
-        detail: `${formatCurrency(
-          targetGroup.totalDue,
-          settings.currencySymbol,
-          true
-        )}${logToSales ? ` • Recorded in Sales (${settleMethod})` : ""}`,
-        tone: "success",
-      });
     } finally {
       setIsClearing(false);
     }
@@ -546,13 +538,6 @@ export default function UnpaidCreditsPage() {
                                 onClick={() => {
                                   if (isStoreClosed) return;
                                   deleteCreditEntry(entry.id);
-                                  showToast(
-                                    `Removed day entry ${entry.orderNumber}`,
-                                    {
-                                      detail: `${group.customerName}'s balance recalculated & synced`,
-                                      tone: "info",
-                                    }
-                                  );
                                 }}
                                 aria-label={`Delete credit entry ${entry.orderNumber}`}
                                 title="Delete this day's credit (repaid)"
@@ -601,17 +586,10 @@ export default function UnpaidCreditsPage() {
                                       disabled={isStoreClosed}
                                       onClick={() => {
                                         if (isStoreClosed) return;
-                                        const nextQty = item.quantity - 1;
                                         updateCreditEntryItemQty(
                                           entry.id,
                                           item.menuItemId,
                                           -1
-                                        );
-                                        showToast(
-                                          nextQty <= 0
-                                            ? `Removed ${item.name} & updated credit`
-                                            : `${item.name} × ${nextQty} (recalculated)`,
-                                          { tone: "info" }
                                         );
                                       }}
                                       aria-label={`Decrease ${item.name} in credit ${entry.orderNumber}`}
@@ -631,10 +609,6 @@ export default function UnpaidCreditsPage() {
                                           entry.id,
                                           item.menuItemId,
                                           1
-                                        );
-                                        showToast(
-                                          `${item.name} × ${item.quantity + 1} (recalculated)`,
-                                          { tone: "info" }
                                         );
                                       }}
                                       aria-label={`Increase ${item.name} in credit ${entry.orderNumber}`}

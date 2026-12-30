@@ -14,7 +14,6 @@ import { BusinessClosedNotice } from "@/components/BusinessStatusControls";
 import { normalizeWhatsAppNumber } from "@/lib/format";
 import { useCafeStore } from "@/lib/store";
 import type { FavouriteCustomer } from "@/lib/types";
-import { useToast } from "@/components/ToastProvider";
 
 export default function FavouritesPage() {
   const {
@@ -26,7 +25,6 @@ export default function FavouritesPage() {
     updateFavouriteCustomer,
     deleteFavouriteCustomer,
   } = useCafeStore();
-  const { showToast } = useToast();
 
   const [name, setName] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
@@ -78,9 +76,6 @@ export default function FavouritesPage() {
       name: trimmedName,
       whatsappNumber: trimmedPhone,
     });
-    showToast(`Saved "${trimmedName}" to Favourites`, {
-      detail: trimmedPhone || "Saved regular customer",
-    });
     setName("");
     setWhatsappNumber("");
   };
@@ -114,9 +109,6 @@ export default function FavouritesPage() {
     updateFavouriteCustomer(editingFav.id, {
       name: trimmedName,
       whatsappNumber: trimmedPhone,
-    });
-    showToast(`Updated "${trimmedName}"`, {
-      detail: trimmedPhone || undefined,
     });
     setEditingFav(null);
   };
@@ -288,9 +280,6 @@ export default function FavouritesPage() {
                   onClick={() => {
                     if (isStoreClosed) return;
                     deleteFavouriteCustomer(fav.id);
-                    showToast(`Removed "${fav.name}" from Favourites`, {
-                      tone: "info",
-                    });
                   }}
                   aria-label={`Delete ${fav.name}`}
                   className="rounded-lg border border-[#E5D1C1] bg-[#FFF9F2] p-2 text-[#EF4444] hover:bg-[#FEE2E2] disabled:cursor-not-allowed disabled:opacity-50"
