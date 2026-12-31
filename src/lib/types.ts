@@ -73,6 +73,7 @@ export interface AppSettings {
   businessOpen?: boolean;
   instagramUrl?: string;
   googleBusinessUrl?: string;
+  upiVpa?: string;
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;

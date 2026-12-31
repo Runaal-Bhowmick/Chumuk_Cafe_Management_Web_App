@@ -229,7 +229,7 @@ export function getPreviewAndEBillUrls(
   order: Pick<Order, "id" | "orderNumber">,
   settings: Pick<
     AppSettings,
-    "siteBaseUrl" | "whatsappPreviewUrl" | "googleScriptUrl"
+    "siteBaseUrl" | "whatsappPreviewUrl" | "googleScriptUrl" | "upiVpa"
   >
 ): { rawPreviewUrl: string; rawEBillUrl: string } {
   const cleanBaseUrl = (
@@ -238,10 +238,17 @@ export function getPreviewAndEBillUrls(
   ).replace(/\/+$/, "");
   const rawPreviewUrl = getWhatsAppPreviewRawUrl(settings);
   const billId = encodeURIComponent(order.orderNumber || order.id);
-  const sheetSuffix = settings.googleScriptUrl?.trim()
-    ? `?sheet=${encodeURIComponent(settings.googleScriptUrl.trim())}`
-    : "";
-  const rawEBillUrl = `${cleanBaseUrl}/invoice/${billId}/${sheetSuffix}`;
+  const query = new URLSearchParams();
+  if (settings.googleScriptUrl?.trim()) {
+    query.set("sheet", settings.googleScriptUrl.trim());
+  }
+  if (settings.upiVpa?.trim()) {
+    query.set("vpa", settings.upiVpa.trim());
+  }
+  const queryStr = query.toString();
+  const rawEBillUrl = `${cleanBaseUrl}/invoice/${billId}/${
+    queryStr ? `?${queryStr}` : ""
+  }`;
   return { rawPreviewUrl, rawEBillUrl };
 }
 
@@ -358,6 +365,37 @@ export function buildWhatsAppCreditMessage(
   lines.push(`Thank you! — ${settings.cafeName || "Chumuk Cafe"}`);
 
   return lines.join("\n");
+}
+
+export function buildUpiPaymentUri(options: {
+  vpa: string;
+  payeeName: string;
+  amount: number;
+  transactionRef?: string;
+  note?: string;
+  currency?: string;
+}): string {
+  const cleanVpa = String(options.vpa || "").trim();
+  if (!cleanVpa) return "";
+  const cleanName = String(options.payeeName || "").trim() || "Chumuk Cafe";
+  const safeAmount = roundMoney(Math.max(0, Number(options.amount) || 0));
+  const cleanCurrency =
+    String(options.currency || "INR").trim().toUpperCase() || "INR";
+
+  const queryParts: string[] = [
+    `pa=${encodeURIComponent(cleanVpa).replace(/%40/gi, "@")}`,
+    `pn=${encodeURIComponent(cleanName)}`,
+  ];
+  if (options.transactionRef?.trim()) {
+    queryParts.push(`tr=${encodeURIComponent(options.transactionRef.trim())}`);
+  }
+  if (options.note?.trim()) {
+    queryParts.push(`tn=${encodeURIComponent(options.note.trim())}`);
+  }
+  queryParts.push(`am=${safeAmount.toFixed(2)}`);
+  queryParts.push(`cu=${encodeURIComponent(cleanCurrency)}`);
+
+  return `upi://pay?${queryParts.join("&")}`;
 }
 
 export function buildWhatsAppLink(

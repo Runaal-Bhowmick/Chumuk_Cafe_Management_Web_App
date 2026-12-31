@@ -9,10 +9,13 @@ import {
   Loader2,
   MapPin,
   Printer,
+  Smartphone,
   Star,
 } from "lucide-react";
+import QRCode from "qrcode";
 import { withBasePath } from "@/lib/basePath";
 import {
+  buildUpiPaymentUri,
   calculateOrderTotals,
   formatCurrency,
   formatDisplayDateTime,
@@ -105,6 +108,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
   }, [overrideId, rawParam, searchParams]);
 
   const scriptUrlFromQuery = searchParams.get("sheet")?.trim() || "";
+  const vpaFromQuery = searchParams.get("vpa")?.trim() || "";
   const effectiveScriptUrl =
     settings.googleScriptUrl.trim() || scriptUrlFromQuery;
 
@@ -278,6 +282,54 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
   const activeLogoSrc = withBasePath(
     resolvedSettings.logoImageUrl.trim() || "/logo.jpg"
   );
+
+  const upiVpa = (vpaFromQuery || resolvedSettings.upiVpa || "").trim();
+  const upiPaymentUri = useMemo(() => {
+    if (!billOrder || !upiVpa || billOrder.total <= 0) return "";
+    return buildUpiPaymentUri({
+      vpa: upiVpa,
+      payeeName: resolvedSettings.cafeName || "Chumuk Cafe",
+      amount: billOrder.total,
+      transactionRef: billOrder.orderNumber || billOrder.id,
+      note: `${resolvedSettings.cafeName || "Chumuk Cafe"} Bill ${
+        billOrder.orderNumber || billOrder.id
+      }`,
+      currency: "INR",
+    });
+  }, [billOrder, resolvedSettings.cafeName, upiVpa]);
+
+  const [qrState, setQrState] = useState<{ uri: string; dataUrl: string }>({
+    uri: "",
+    dataUrl: "",
+  });
+
+  useEffect(() => {
+    if (!upiPaymentUri) return;
+    let cancelled = false;
+    QRCode.toDataURL(upiPaymentUri, {
+      width: 240,
+      margin: 2,
+      errorCorrectionLevel: "M",
+      color: {
+        dark: "#2D0A0A",
+        light: "#FFFFFF",
+      },
+    })
+      .then((dataUrl) => {
+        if (cancelled) return;
+        setQrState({ uri: upiPaymentUri, dataUrl });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setQrState({ uri: upiPaymentUri, dataUrl: "" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [upiPaymentUri]);
+
+  const inlineQrDataUrl =
+    upiPaymentUri && qrState.uri === upiPaymentUri ? qrState.dataUrl : "";
 
   const isLoading = !hydrated || (!billOrder && loadingRemote);
   const isInvalidOrMissing =
@@ -516,6 +568,73 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
               </span>
             </div>
           </div>
+
+          {/* UPI Pay Now Button & Inline Dynamic QR Code (configured via VPA in Settings / GSheet AppConfig) */}
+          {upiPaymentUri && (
+            <div className="rounded-2xl border border-[#D4802A]/45 bg-[#FFF5E8] p-4 sm:p-5">
+              <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+                <div className="space-y-2 text-center sm:text-left">
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D4802A]">
+                    Instant UPI Payment
+                  </p>
+                  <h2 className="text-base font-extrabold text-[#590505]">
+                    Scan QR or Tap Pay Now
+                  </h2>
+                  <p className="text-xs text-[#6E4B43]">
+                    Amount:{" "}
+                    <strong className="font-mono text-[#2D0A0A]">
+                      {formatCurrency(
+                        billOrder.total,
+                        resolvedSettings.currencySymbol,
+                        true
+                      )}
+                    </strong>{" "}
+                    • VPA:{" "}
+                    <span className="font-mono font-semibold text-[#590505]">
+                      {upiVpa}
+                    </span>
+                  </p>
+
+                  <div className="pt-1 no-print">
+                    <a
+                      href={upiPaymentUri}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#590505] px-5 py-3 text-sm font-extrabold text-[#FBE5C8] shadow-soft transition-colors hover:bg-[#3B0202] sm:w-auto"
+                    >
+                      <Smartphone className="h-4 w-4 text-[#D4802A]" />
+                      <span>Pay Now</span>
+                      <ExternalLink className="h-3.5 w-3.5 opacity-75" />
+                    </a>
+                  </div>
+                </div>
+
+                {inlineQrDataUrl && (
+                  <div
+                    className="flex shrink-0 flex-col items-center rounded-2xl border border-[#E5D1C1] p-2.5 shadow-soft"
+                    style={{ backgroundColor: "#FFFFFF" }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={inlineQrDataUrl}
+                      alt={`UPI QR Code for ${formatCurrency(
+                        billOrder.total,
+                        resolvedSettings.currencySymbol,
+                        true
+                      )}`}
+                      width={148}
+                      height={148}
+                      className="h-36 w-36 object-contain"
+                    />
+                    <span
+                      className="mt-1 font-mono text-[10px] font-bold uppercase tracking-wider"
+                      style={{ color: "#590505" }}
+                    >
+                      Scan with Any UPI App
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Save Bill / Print PDF placed at bottom of bill right before Instagram */}
           <div className="no-print">

@@ -47,6 +47,7 @@ interface SettingsDraft {
   nextOrderSequence?: string;
   instagramUrl?: string;
   googleBusinessUrl?: string;
+  upiVpa?: string;
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;
@@ -181,6 +182,8 @@ export default function SettingsPage() {
     draft.instagramUrl ?? (settings.instagramUrl || "");
   const googleBusinessUrl =
     draft.googleBusinessUrl ?? (settings.googleBusinessUrl || "");
+  const upiVpa =
+    draft.upiVpa ?? (settings.upiVpa || "");
   const whatsappPreviewUrl =
     draft.whatsappPreviewUrl ?? (settings.whatsappPreviewUrl || "");
   const siteBaseUrl = draft.siteBaseUrl ?? (settings.siteBaseUrl || "");
@@ -286,6 +289,7 @@ export default function SettingsPage() {
       archiveSpreadsheetInput: cleanArchiveInput,
       instagramUrl: shortIg,
       googleBusinessUrl: shortGoogle,
+      upiVpa: upiVpa.trim(),
       whatsappPreviewUrl: shortPreview,
       siteBaseUrl: siteBaseUrl.trim(),
       ...(hasSheetUrl
@@ -1149,7 +1153,7 @@ export default function SettingsPage() {
             Billing, GST &amp; Continuous Order ID
           </h2>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-bold text-[#2D0A0A]">
                 Currency Symbol
@@ -1198,8 +1202,43 @@ export default function SettingsPage() {
                 className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm focus:border-[#590505] focus:outline-none"
               />
             </div>
+          </div>
 
-            <div className="sm:col-span-2 lg:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label
+                  htmlFor="settings-upi-vpa"
+                  className="block text-xs font-bold text-[#2D0A0A]"
+                >
+                  UPI VPA (Payee ID for E-Bill Pay Now &amp; QR)
+                </label>
+                {upiVpa && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft((d) => ({ ...d, upiVpa: "" }))}
+                    className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <input
+                id="settings-upi-vpa"
+                type="text"
+                value={upiVpa}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, upiVpa: e.target.value }))
+                }
+                placeholder="Leave blank or enter UPI ID (e.g. yourname@okicici)"
+                className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-[#6E4B43]">
+                Saved in the app&apos;s own settings state (not stored in Google Sheets). Customer E-Bills use this VPA to build the INR UPI payment link, <strong>Pay Now</strong> button, and inline QR code.
+              </p>
+            </div>
+
+            <div>
               <label
                 htmlFor="settings-next-order-seq"
                 className="mb-1 block text-xs font-bold text-[#2D0A0A]"
@@ -1237,6 +1276,16 @@ export default function SettingsPage() {
                 <strong className="text-[#590505]">{nextOrderNumber}</strong>
               </p>
             </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#590505] px-4 py-2 text-xs font-extrabold text-[#FBE5C8] shadow-soft hover:bg-[#3B0202]"
+            >
+              <Save className="h-3.5 w-3.5 text-[#D4802A]" />
+              <span>Save Billing &amp; VPA</span>
+            </button>
           </div>
         </section>
 

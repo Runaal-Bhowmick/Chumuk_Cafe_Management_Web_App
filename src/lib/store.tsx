@@ -151,6 +151,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   businessOpen: true,
   instagramUrl: "https://www.instagram.com/",
   googleBusinessUrl: "https://www.google.com/search?q=Chumuk+Cafe",
+  upiVpa: "",
   whatsappPreviewUrl:
     "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html",
   siteBaseUrl:
@@ -3900,6 +3901,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       "spooApiKeyBackup1" in patch ||
       "spooApiKeyBackup2" in patch;
     const includesOrderSequence = "nextOrderSequence" in patch;
+    const patchKeys = Object.keys(patch);
+    const upiVpaOnlyPatch =
+      patchKeys.length > 0 && patchKeys.every((k) => k === "upiVpa");
     if (includesOrderSequence) {
       syncEpochRef.current += 1;
     }
@@ -3909,7 +3913,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         ...curr.settings,
         ...patch,
         ...(includesOrderSequence ? { orderSequenceUpdatedAt: nowIso } : {}),
-        configUpdatedAt: nowIso,
+        ...(upiVpaOnlyPatch ? {} : { configUpdatedAt: nowIso }),
       };
       // API keys must live only in Google Sheet AppConfig (never retained without a connected Sheet)
       updatedSettings = merged.googleScriptUrl.trim()
@@ -3920,7 +3924,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         settings: updatedSettings,
       };
     });
-    if (updatedSettings.googleScriptUrl.trim()) {
+    if (!upiVpaOnlyPatch && updatedSettings.googleScriptUrl.trim()) {
       void syncSettingsToSheet(
         updatedSettings.googleScriptUrl,
         updatedSettings,
