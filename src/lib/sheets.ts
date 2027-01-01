@@ -193,11 +193,13 @@ export async function syncSettingsToSheet(
   settings: AppSettings,
   options?: {
     includeApiKeys?: boolean;
+    includeUpiVpa?: boolean;
     includeAuth?: boolean;
     forceOrderSequence?: boolean;
   }
 ): Promise<{ ok: boolean; error?: string }> {
   const includeKeys = Boolean(options?.includeApiKeys);
+  const includeUpiVpa = Boolean(options?.includeUpiVpa);
   const includeAuth = Boolean(options?.includeAuth);
   const forceOrderSeq = Boolean(options?.forceOrderSequence);
   const res = await postToAppsScript(scriptUrl, {
@@ -219,6 +221,7 @@ export async function syncSettingsToSheet(
       googleBusinessUrl: settings.googleBusinessUrl ?? "",
       whatsappPreviewUrl: settings.whatsappPreviewUrl ?? "",
       siteBaseUrl: settings.siteBaseUrl ?? "",
+      ...(includeUpiVpa ? { upiVpa: settings.upiVpa ?? "" } : {}),
       ...(includeKeys
         ? {
             spooApiKey: settings.spooApiKey ?? "",
@@ -749,9 +752,9 @@ export async function testSheetConnection(
         ok: true,
         syncVersion: data.syncVersion,
         message:
-          data.syncVersion && data.syncVersion >= 14
-            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v14)!`
-            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v14.`,
+          data.syncVersion && data.syncVersion >= 15
+            ? `Connected to Workbook 1 "${data.sheetName || "SalesLedger"}"${archiveInfo} (2-Workbook Sync v15)!`
+            : `Connected to "${data.sheetName || "SalesLedger"}" — redeploy the updated Code.gs (Manage deployments → New version) to install Sync v15.`,
       };
     }
     return {

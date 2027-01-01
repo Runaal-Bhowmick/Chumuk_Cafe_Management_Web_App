@@ -109,7 +109,6 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
   }, [overrideId, rawParam, searchParams]);
 
   const scriptUrlFromQuery = searchParams.get("sheet")?.trim() || "";
-  const vpaFromQuery = searchParams.get("vpa")?.trim() || "";
   const hasMarqueeQuery = searchParams.has("marquee");
   const marqueeFromQuery = hasMarqueeQuery
     ? (searchParams.get("marquee") || "").trim()
@@ -288,7 +287,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
     resolvedSettings.logoImageUrl.trim() || "/logo.jpg"
   );
 
-  const upiVpa = (vpaFromQuery || resolvedSettings.upiVpa || "").trim();
+  const upiVpa = (resolvedSettings.upiVpa || "").trim();
   const effectiveMarqueeText = (
     marqueeFromQuery !== null
       ? marqueeFromQuery

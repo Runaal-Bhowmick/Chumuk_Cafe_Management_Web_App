@@ -134,6 +134,7 @@ export function stripApiKeysFromSettings(s: AppSettings): AppSettings {
     spooApiKeyBackup1: "",
     spooApiKeyBackup2: "",
     authPassword: "",
+    upiVpa: "",
   };
 }
 
@@ -519,7 +520,8 @@ function loadClientSnapshot(): PersistedSnapshot {
     rawStoredSettings.spooApiKey ||
       rawStoredSettings.spooApiKeyBackup1 ||
       rawStoredSettings.spooApiKeyBackup2 ||
-      rawStoredSettings.authPassword
+      rawStoredSettings.authPassword ||
+      rawStoredSettings.upiVpa
   );
   const loadedSettings: AppSettings = stripApiKeysFromSettings({
     ...DEFAULT_SETTINGS,
@@ -2028,6 +2030,10 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
                 remote.config.authPassword !== undefined
                   ? remote.config.authPassword
                   : nextSettings.authPassword,
+              upiVpa:
+                remote.config.upiVpa !== undefined
+                  ? remote.config.upiVpa
+                  : nextSettings.upiVpa,
               lastClearedOrdersAt:
                 remote.config.lastClearedOrdersAt ||
                 nextSettings.lastClearedOrdersAt,
@@ -3902,11 +3908,12 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       "spooApiKey" in patch ||
       "spooApiKeyBackup1" in patch ||
       "spooApiKeyBackup2" in patch;
+    const includesUpiVpa = "upiVpa" in patch;
     const includesOrderSequence = "nextOrderSequence" in patch;
     const patchKeys = Object.keys(patch);
     const localOnlyPatch =
       patchKeys.length > 0 &&
-      patchKeys.every((k) => k === "upiVpa" || k === "invoiceMarqueeText");
+      patchKeys.every((k) => k === "invoiceMarqueeText");
     if (includesOrderSequence) {
       syncEpochRef.current += 1;
     }
@@ -3918,7 +3925,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         ...(includesOrderSequence ? { orderSequenceUpdatedAt: nowIso } : {}),
         ...(localOnlyPatch ? {} : { configUpdatedAt: nowIso }),
       };
-      // API keys must live only in Google Sheet AppConfig (never retained without a connected Sheet)
+      // API keys, passwords & UPI VPA must live only in Google Sheet AppConfig
       updatedSettings = merged.googleScriptUrl.trim()
         ? merged
         : stripApiKeysFromSettings(merged);
@@ -3933,6 +3940,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         updatedSettings,
         {
           includeApiKeys: includesApiKeys,
+          includeUpiVpa: includesUpiVpa,
           forceOrderSequence: includesOrderSequence,
         }
       );

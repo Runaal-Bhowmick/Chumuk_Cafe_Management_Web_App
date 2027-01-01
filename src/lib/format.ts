@@ -235,7 +235,6 @@ export function getPreviewAndEBillUrls(
     | "siteBaseUrl"
     | "whatsappPreviewUrl"
     | "googleScriptUrl"
-    | "upiVpa"
     | "invoiceMarqueeText"
   >
 ): { rawPreviewUrl: string; rawEBillUrl: string } {
@@ -248,9 +247,6 @@ export function getPreviewAndEBillUrls(
   const query = new URLSearchParams();
   if (settings.googleScriptUrl?.trim()) {
     query.set("sheet", settings.googleScriptUrl.trim());
-  }
-  if (settings.upiVpa?.trim()) {
-    query.set("vpa", settings.upiVpa.trim());
   }
   if (
     settings.invoiceMarqueeText !== undefined &&

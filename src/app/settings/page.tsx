@@ -254,11 +254,12 @@ export default function SettingsPage() {
     const trimmedKey = spooApiKey.trim();
     const trimmedBackup1 = spooApiKeyBackup1.trim();
     const trimmedBackup2 = spooApiKeyBackup2.trim();
+    const trimmedVpa = upiVpa.trim();
     const hasAnyKey = Boolean(trimmedKey || trimmedBackup1 || trimmedBackup2);
 
-    if (hasAnyKey && !hasSheetUrl) {
+    if ((hasAnyKey || Boolean(trimmedVpa)) && !hasSheetUrl) {
       showToast(
-        "Connect Workbook 1 Google Sheet URL first — API keys are stored in GSheet only",
+        "Connect Workbook 1 Google Sheet URL first — API keys & UPI VPA are stored in GSheet only",
         { tone: "error" }
       );
       return;
@@ -297,12 +298,12 @@ export default function SettingsPage() {
       archiveSpreadsheetInput: cleanArchiveInput,
       instagramUrl: shortIg,
       googleBusinessUrl: shortGoogle,
-      upiVpa: upiVpa.trim(),
       invoiceMarqueeText: invoiceMarqueeText.trim(),
       whatsappPreviewUrl: shortPreview,
       siteBaseUrl: siteBaseUrl.trim(),
       ...(hasSheetUrl
         ? {
+            upiVpa: trimmedVpa,
             spooApiKey: trimmedKey,
             spooApiKeyBackup1: trimmedBackup1,
             spooApiKeyBackup2: trimmedBackup2,
@@ -324,7 +325,7 @@ export default function SettingsPage() {
     setSavedBanner(true);
     showToast(
       hasSheetUrl
-        ? "Settings & API keys saved to Google Sheet cleanly"
+        ? "Settings, VPA & API keys saved to Google Sheet cleanly"
         : "Settings saved cleanly"
     );
     setTimeout(() => setSavedBanner(false), 3000);
@@ -1239,12 +1240,17 @@ export default function SettingsPage() {
                 onChange={(e) =>
                   setDraft((d) => ({ ...d, upiVpa: e.target.value }))
                 }
-                placeholder="Leave blank or enter UPI ID (e.g. yourname@okicici)"
+                placeholder="Primary UPI VPA (stored in GSheet only, e.g. yourname@okicici)"
                 className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 font-mono text-sm text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-[#6E4B43]">
-                Saved in the app&apos;s own settings state (not stored in Google Sheets). Customer E-Bills use this VPA to build the INR UPI payment link, <strong>Pay Now</strong> button, and inline QR code.
+                <strong>Stored in Google Sheet (<code>AppConfig</code>) only</strong> — never saved in GitHub code or browser <code>localStorage</code>. Connect Workbook 1 below first; customer E-Bills load it from GSheet for <strong>Pay Now</strong> &amp; the inline QR code.
               </p>
+              {!googleScriptUrl.trim() && (
+                <p className="mt-1.5 rounded-xl border border-[#D4802A]/45 bg-[#FFF5E8] px-3 py-1.5 text-[11px] font-bold text-[#590505]">
+                  Connect Workbook 1 Google Sheet URL below before saving UPI VPA so it stays stored solely in your Google Sheet.
+                </p>
+              )}
             </div>
 
             <div>
@@ -1591,9 +1597,9 @@ export default function SettingsPage() {
 
           {settings.googleScriptUrl &&
             liveSyncStatus.state === "synced" &&
-            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 14) && (
+            (!liveSyncStatus.syncVersion || liveSyncStatus.syncVersion < 15) && (
               <p className="rounded-xl border border-[#D4802A]/50 bg-[#FFF5E8] px-3.5 py-2 text-xs font-bold text-[#590505]">
-                Your connected Apps Script deployment is older than Sync v14. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy (physically removes deleted rows from Google Sheets &amp; enables v14 sync).
+                Your connected Apps Script deployment is older than Sync v15. Click &ldquo;Copy Code.gs Script&rdquo;, paste into Apps Script, and choose Deploy → Manage deployments → Edit → New version → Deploy (stores UPI VPA solely in Google Sheet AppConfig &amp; serves it to E-Bills).
               </p>
             )}
 

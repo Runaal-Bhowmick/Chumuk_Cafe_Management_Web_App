@@ -1,6 +1,6 @@
 /**
  * Chumuk Cafe — 2-Workbook Sync, Month-End Archiver & Sales Ledger (Google Apps Script)
- * Script Version: Sync v14 (Physical GSheet Row Deletion on Delete/Clear, Password-Protected Danger Zone, GSheet-Only Passwords & CHMK IDs)
+ * Script Version: Sync v15 (GSheet-Only upiVpa in AppConfig for Customer E-Bill Pay Now & Dynamic UPI QR Code; preserves v14 Physical GSheet Row Deletion, Password-Protected Danger Zone, GSheet-Only Passwords & CHMK IDs)
  *
  * Workbook 1 (THIS Spreadsheet — Live Operations & Current Month Daily Sales):
  * - SalesLedger: Current month's completed sales (powers Daily/Weekly Analytics & Order History).
@@ -16,11 +16,11 @@
  * - Automatically receives finished-month tabs named e.g. "Dec 2026", "Jan 2027".
  * - Powers Monthly and Yearly views in Analytics.
  *
- * Setup & Updating (Sync v14):
+ * Setup & Updating (Sync v15):
  * 1. Create Workbook 1 & Workbook 2 in the same Google account.
  * 2. In Workbook 1 -> Extensions -> Apps Script -> paste this entire script into Code.gs -> Save.
  * 3. First time: Deploy -> New deployment -> Web app (Execute as: Me, Who has access: Anyone).
- *    When updating to Sync v14: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
+ *    When updating to Sync v15: Deploy -> Manage deployments -> Edit (pencil) -> Version: New version -> Deploy.
  *    Approve Google's permission prompt so Workbook 1 can write to Workbook 2.
  * 4. Existing entries in Workbook 1 & Workbook 2 migrate automatically on first sync (or run Settings -> Update Existing Workbook Entries).
  */
@@ -1990,7 +1990,9 @@ function migrateExistingWorkbooks_() {
 
   var nextSeq = getNextOrderSequence_(cfg);
   removeConfigKeys_(["deletedCredits"]);
-  writeConfigMap_({ migratedV12: "true", migratedV14: "true", nextOrderSequence: nextSeq });
+  var migUpdates = { migratedV12: "true", migratedV14: "true", nextOrderSequence: nextSeq };
+  if (cfg.upiVpa === undefined) migUpdates.upiVpa = "";
+  writeConfigMap_(migUpdates);
   return {
     ok: true,
     migratedRows: updatedRows,
@@ -2003,6 +2005,8 @@ function ensureMigratedV12_() {
   var cfg = readConfigMap_();
   if (cfg.migratedV12 !== "true" || cfg.migratedV14 !== "true") {
     migrateExistingWorkbooks_();
+  } else if (cfg.upiVpa === undefined) {
+    writeConfigMap_({ upiVpa: "" });
   }
 }
 
@@ -2023,7 +2027,7 @@ function buildSyncPayload_(businessDate) {
   }
   return {
     ok: true,
-    syncVersion: 14,
+    syncVersion: 15,
     businessDate: String(businessDate || cfg.lastResetDate || ""),
     lastResetDate: String(cfg.lastResetDate || ""),
     nextOrderSequence: nextSeq,
@@ -2051,6 +2055,7 @@ function buildSyncPayload_(businessDate) {
           : undefined,
       instagramUrl: cfg.instagramUrl !== undefined ? cfg.instagramUrl : undefined,
       googleBusinessUrl: cfg.googleBusinessUrl !== undefined ? cfg.googleBusinessUrl : undefined,
+      upiVpa: cfg.upiVpa !== undefined ? cfg.upiVpa : undefined,
       whatsappPreviewUrl: cfg.whatsappPreviewUrl !== undefined ? cfg.whatsappPreviewUrl : undefined,
       siteBaseUrl: cfg.siteBaseUrl !== undefined ? cfg.siteBaseUrl : undefined,
       spooApiKey: cfg.spooApiKey !== undefined ? cfg.spooApiKey : undefined,
@@ -2080,7 +2085,7 @@ function doPost(e) {
       var res = upsertLiveOrder_(body.order || {}, body.businessDate);
       return jsonResponse_({
         ok: true,
-        syncVersion: 14,
+        syncVersion: 15,
         order: res.order,
         nextOrderSequence: res.nextOrderSequence,
         stale: Boolean(res.stale),
@@ -2092,7 +2097,7 @@ function doPost(e) {
       var creditRes = upsertCreditEntry_(body.credit || {});
       return jsonResponse_({
         ok: true,
-        syncVersion: 14,
+        syncVersion: 15,
         credit: creditRes.credit,
         nextOrderSequence: creditRes.nextOrderSequence,
         deleted: Boolean(creditRes.deleted),
@@ -2127,7 +2132,7 @@ function doPost(e) {
       });
       return jsonResponse_({
         ok: true,
-        syncVersion: 14,
+        syncVersion: 15,
         nextOrderSequence: reqNextSeq,
         orderSequenceUpdatedAt: seqTs,
       });
@@ -2158,6 +2163,9 @@ function doPost(e) {
         }
         if (incomingCfg.googleBusinessUrl !== undefined) {
           updates.googleBusinessUrl = incomingCfg.googleBusinessUrl;
+        }
+        if (incomingCfg.upiVpa !== undefined) {
+          updates.upiVpa = String(incomingCfg.upiVpa || "").trim();
         }
         if (incomingCfg.whatsappPreviewUrl !== undefined) {
           updates.whatsappPreviewUrl = incomingCfg.whatsappPreviewUrl;
@@ -2319,7 +2327,7 @@ function doGet(e) {
         ok: true,
         sheetName: SHEETS.SALES,
         archiveBookName: archiveName,
-        syncVersion: 14,
+        syncVersion: 15,
       });
     }
 
@@ -2350,6 +2358,7 @@ function doGet(e) {
         defaultCountryCode: cfgMap.defaultCountryCode || undefined,
         instagramUrl: cfgMap.instagramUrl !== undefined ? cfgMap.instagramUrl : undefined,
         googleBusinessUrl: cfgMap.googleBusinessUrl !== undefined ? cfgMap.googleBusinessUrl : undefined,
+        upiVpa: cfgMap.upiVpa !== undefined ? cfgMap.upiVpa : undefined,
       };
       var isMatch = function (candId, candNum) {
         if (candId && String(candId).trim().toLowerCase() === targetLower) return true;
