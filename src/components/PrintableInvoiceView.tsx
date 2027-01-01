@@ -15,6 +15,7 @@ import {
 import QRCode from "qrcode";
 import { withBasePath } from "@/lib/basePath";
 import {
+  DEFAULT_INVOICE_MARQUEE_TEXT,
   buildUpiPaymentUri,
   calculateOrderTotals,
   formatCurrency,
@@ -109,6 +110,10 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
 
   const scriptUrlFromQuery = searchParams.get("sheet")?.trim() || "";
   const vpaFromQuery = searchParams.get("vpa")?.trim() || "";
+  const hasMarqueeQuery = searchParams.has("marquee");
+  const marqueeFromQuery = hasMarqueeQuery
+    ? (searchParams.get("marquee") || "").trim()
+    : null;
   const effectiveScriptUrl =
     settings.googleScriptUrl.trim() || scriptUrlFromQuery;
 
@@ -284,6 +289,11 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
   );
 
   const upiVpa = (vpaFromQuery || resolvedSettings.upiVpa || "").trim();
+  const effectiveMarqueeText = (
+    marqueeFromQuery !== null
+      ? marqueeFromQuery
+      : resolvedSettings.invoiceMarqueeText ?? DEFAULT_INVOICE_MARQUEE_TEXT
+  ).trim();
   const upiPaymentUri = useMemo(() => {
     if (!billOrder || !upiVpa || billOrder.total <= 0) return "";
     return buildUpiPaymentUri({
@@ -636,7 +646,7 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
             </div>
           )}
 
-          {/* Save Bill / Print PDF placed at bottom of bill right before Instagram */}
+          {/* Save Bill / Print PDF placed at bottom of bill right before Marquee & Instagram */}
           <div className="no-print">
             <button
               type="button"
@@ -647,6 +657,34 @@ export function PrintableInvoiceView({ overrideId }: PrintableInvoiceViewProps) 
               <span>Save Bill / Print PDF</span>
             </button>
           </div>
+
+          {/* Customer-Facing Scrolling Marquee Footer Strip (above Instagram & Google Review links) */}
+          {effectiveMarqueeText && (
+            <div
+              className="invoice-marquee-wrap relative overflow-hidden rounded-2xl border border-[#D4802A]/45 bg-[#590505] py-2.5 text-[#FBE5C8] shadow-soft"
+              aria-label="Cafe announcement"
+            >
+              <div className="animate-invoice-marquee print:hidden items-center text-xs font-bold tracking-wide sm:text-sm">
+                {[0, 1].map((dupIdx) => (
+                  <div
+                    key={dupIdx}
+                    aria-hidden={dupIdx === 1 || undefined}
+                    className="flex min-w-full shrink-0 items-center justify-around gap-8 px-4"
+                  >
+                    <span className="inline-flex shrink-0 items-center gap-2.5">
+                      <span className="text-[#D4802A]" aria-hidden="true">
+                        ★
+                      </span>
+                      <span>{effectiveMarqueeText}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="hidden px-4 text-center text-xs font-bold text-[#FBE5C8] print:block">
+                {effectiveMarqueeText}
+              </p>
+            </div>
+          )}
 
           {/* Instagram & Google Business Rating / Follow Request (Shortened URLs) */}
           <div className="rounded-2xl border border-[#D4802A]/40 bg-[#FFF5E8] p-4 space-y-3">

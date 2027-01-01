@@ -12,6 +12,7 @@ import React, {
 } from "react";
 import { useToast } from "@/components/ToastProvider";
 import {
+  DEFAULT_INVOICE_MARQUEE_TEXT,
   calculateOrderTotals,
   extractTrailingSequence,
   formatFavouriteId,
@@ -152,6 +153,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   instagramUrl: "https://www.instagram.com/",
   googleBusinessUrl: "https://www.google.com/search?q=Chumuk+Cafe",
   upiVpa: "",
+  invoiceMarqueeText: DEFAULT_INVOICE_MARQUEE_TEXT,
   whatsappPreviewUrl:
     "https://runaal-bhowmick.github.io/Chumuk_Cafe_Management_Web_App/preview.html",
   siteBaseUrl:
@@ -3902,8 +3904,9 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
       "spooApiKeyBackup2" in patch;
     const includesOrderSequence = "nextOrderSequence" in patch;
     const patchKeys = Object.keys(patch);
-    const upiVpaOnlyPatch =
-      patchKeys.length > 0 && patchKeys.every((k) => k === "upiVpa");
+    const localOnlyPatch =
+      patchKeys.length > 0 &&
+      patchKeys.every((k) => k === "upiVpa" || k === "invoiceMarqueeText");
     if (includesOrderSequence) {
       syncEpochRef.current += 1;
     }
@@ -3913,7 +3916,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         ...curr.settings,
         ...patch,
         ...(includesOrderSequence ? { orderSequenceUpdatedAt: nowIso } : {}),
-        ...(upiVpaOnlyPatch ? {} : { configUpdatedAt: nowIso }),
+        ...(localOnlyPatch ? {} : { configUpdatedAt: nowIso }),
       };
       // API keys must live only in Google Sheet AppConfig (never retained without a connected Sheet)
       updatedSettings = merged.googleScriptUrl.trim()
@@ -3924,7 +3927,7 @@ export function CafeStoreProvider({ children }: { children: React.ReactNode }) {
         settings: updatedSettings,
       };
     });
-    if (!upiVpaOnlyPatch && updatedSettings.googleScriptUrl.trim()) {
+    if (!localOnlyPatch && updatedSettings.googleScriptUrl.trim()) {
       void syncSettingsToSheet(
         updatedSettings.googleScriptUrl,
         updatedSettings,

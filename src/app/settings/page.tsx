@@ -25,7 +25,11 @@ import {
 import { BusinessToggleButton } from "@/components/BusinessStatusControls";
 import { shortenWithSpooMe } from "@/lib/shortener";
 import { withBasePath } from "@/lib/basePath";
-import { formatOrderNumber, getDeviceSyncRawUrl } from "@/lib/format";
+import {
+  DEFAULT_INVOICE_MARQUEE_TEXT,
+  formatOrderNumber,
+  getDeviceSyncRawUrl,
+} from "@/lib/format";
 import { GOOGLE_APPS_SCRIPT_CODE, testSheetConnection } from "@/lib/sheets";
 import {
   DEFAULT_AUTH_PASSWORD,
@@ -48,6 +52,7 @@ interface SettingsDraft {
   instagramUrl?: string;
   googleBusinessUrl?: string;
   upiVpa?: string;
+  invoiceMarqueeText?: string;
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;
@@ -184,6 +189,9 @@ export default function SettingsPage() {
     draft.googleBusinessUrl ?? (settings.googleBusinessUrl || "");
   const upiVpa =
     draft.upiVpa ?? (settings.upiVpa || "");
+  const invoiceMarqueeText =
+    draft.invoiceMarqueeText ??
+    (settings.invoiceMarqueeText ?? DEFAULT_INVOICE_MARQUEE_TEXT);
   const whatsappPreviewUrl =
     draft.whatsappPreviewUrl ?? (settings.whatsappPreviewUrl || "");
   const siteBaseUrl = draft.siteBaseUrl ?? (settings.siteBaseUrl || "");
@@ -290,6 +298,7 @@ export default function SettingsPage() {
       instagramUrl: shortIg,
       googleBusinessUrl: shortGoogle,
       upiVpa: upiVpa.trim(),
+      invoiceMarqueeText: invoiceMarqueeText.trim(),
       whatsappPreviewUrl: shortPreview,
       siteBaseUrl: siteBaseUrl.trim(),
       ...(hasSheetUrl
@@ -1276,6 +1285,57 @@ export default function SettingsPage() {
                 <strong className="text-[#590505]">{nextOrderNumber}</strong>
               </p>
             </div>
+          </div>
+
+          <div>
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="settings-invoice-marquee"
+                className="block text-xs font-bold text-[#2D0A0A]"
+              >
+                Customer E-Bill Marquee Text
+              </label>
+              <div className="flex items-center gap-2.5">
+                {invoiceMarqueeText !== DEFAULT_INVOICE_MARQUEE_TEXT && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        invoiceMarqueeText: DEFAULT_INVOICE_MARQUEE_TEXT,
+                      }))
+                    }
+                    className="text-[11px] font-bold text-[#D4802A] hover:text-[#590505]"
+                  >
+                    Reset Default
+                  </button>
+                )}
+                {invoiceMarqueeText && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft((d) => ({ ...d, invoiceMarqueeText: "" }))
+                    }
+                    className="text-[11px] font-bold text-[#6E4B43] hover:text-[#590505]"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+            <input
+              id="settings-invoice-marquee"
+              type="text"
+              value={invoiceMarqueeText}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, invoiceMarqueeText: e.target.value }))
+              }
+              placeholder={DEFAULT_INVOICE_MARQUEE_TEXT}
+              className="w-full rounded-xl border border-[#E5D1C1] px-3.5 py-2.5 text-xs text-[#2D0A0A] placeholder:text-[#96736A] focus:border-[#590505] focus:outline-none sm:text-sm"
+            />
+            <p className="mt-1 text-[11px] text-[#6E4B43]">
+              Scrolls in the footer strip of the customer E-Bill above the Instagram &amp; Google Review links (leave blank to hide).
+            </p>
           </div>
 
           <div className="flex justify-end pt-1">

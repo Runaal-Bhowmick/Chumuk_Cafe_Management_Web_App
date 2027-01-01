@@ -375,6 +375,26 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-height:
   100% { stroke-dashoffset: 1.05; }
 }
 
+@keyframes invoice-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-invoice-marquee {
+  display: flex;
+  width: max-content;
+  animation: invoice-marquee 22s linear infinite;
+}
+
+.invoice-marquee-wrap:hover .animate-invoice-marquee,
+.invoice-marquee-wrap:focus-within .animate-invoice-marquee {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     transition: none !important;

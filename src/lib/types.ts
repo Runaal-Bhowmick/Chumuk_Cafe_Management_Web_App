@@ -74,6 +74,7 @@ export interface AppSettings {
   instagramUrl?: string;
   googleBusinessUrl?: string;
   upiVpa?: string;
+  invoiceMarqueeText?: string;
   whatsappPreviewUrl?: string;
   siteBaseUrl?: string;
   spooApiKey?: string;

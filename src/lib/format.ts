@@ -1,6 +1,9 @@
 import { getCachedShortUrl } from "./shortener";
 import type { AppSettings, CreditEntry, Order, OrderItem } from "./types";
 
+export const DEFAULT_INVOICE_MARQUEE_TEXT =
+  "Good Food • Good Mood • Freshly brewed at Chumuk Cafe — Thank you for visiting!";
+
 export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
@@ -229,7 +232,11 @@ export function getPreviewAndEBillUrls(
   order: Pick<Order, "id" | "orderNumber">,
   settings: Pick<
     AppSettings,
-    "siteBaseUrl" | "whatsappPreviewUrl" | "googleScriptUrl" | "upiVpa"
+    | "siteBaseUrl"
+    | "whatsappPreviewUrl"
+    | "googleScriptUrl"
+    | "upiVpa"
+    | "invoiceMarqueeText"
   >
 ): { rawPreviewUrl: string; rawEBillUrl: string } {
   const cleanBaseUrl = (
@@ -244,6 +251,12 @@ export function getPreviewAndEBillUrls(
   }
   if (settings.upiVpa?.trim()) {
     query.set("vpa", settings.upiVpa.trim());
+  }
+  if (
+    settings.invoiceMarqueeText !== undefined &&
+    settings.invoiceMarqueeText.trim() !== DEFAULT_INVOICE_MARQUEE_TEXT
+  ) {
+    query.set("marquee", settings.invoiceMarqueeText.trim());
   }
   const queryStr = query.toString();
   const rawEBillUrl = `${cleanBaseUrl}/invoice/${billId}/${
